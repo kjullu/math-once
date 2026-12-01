@@ -28,6 +28,7 @@ calculate(
   size: none,
   block: true,
   strict-units: false,
+  approx: false,
 ) -> dictionary
 ```
 
@@ -338,6 +339,19 @@ Controls whether `result.display` is a centered block equation. Set it to
 
 ```typ
 Inline: #calculate(`100 cm to m`, block: false).display.
+```
+
+### `approx`
+
+`bool` or `auto` — optional, named — default: `false`
+
+The sign in front of the result in `result.display`. `false` shows `=`, `true` shows `≈`, and `auto` shows `≈` only when the shown result was rounded. The returned numbers do not change.
+
+```typ
+#calculate(`10 / 3`, digits: 2, approx: auto).display
+// 10/3 ≈ 3.33
+#calculate(`2 * 1.25`, digits: 2, approx: auto).display
+// 2 ⋅ 1.25 = 2.5
 ```
 
 ## Result

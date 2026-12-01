@@ -1,5 +1,10 @@
 # Changelog
 
+## Approximate result sign demo (based on 0.51.0)
+
+- Added `approx:` to `calculate`, `calculation-builder`, and each runner call. `false` (the default) keeps `=` in front of the result, `true` shows `≈`, and `auto` shows `≈` only when the shown result was rounded, so `10/3` with `digits: 2` shows `≈ 3.33` while `2 ⋅ 1.25` still shows `= 2.5`. Substitution steps keep `=`, symbolic results always use `=`, and vectors, matrices, and `±` results use `≈` when any shown number was rounded. When a stored value is shown on its own, such as `x_1` after `x_1 := 1/3`, the substitution step is the result and takes the sign. Values other than `true`, `false`, or `auto` fail with "approx must be true, false, or auto".
+- Added a regression fixture for the result sign in `calculate` and builders.
+
 ## 0.51.0
 
 - Preserve public result key order when copying stored vectors and matrices, including results supplied through initial-state.
