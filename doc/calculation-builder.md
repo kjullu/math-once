@@ -226,6 +226,7 @@ calculation-builder(
   strict: false,
   strict-units: false,
   substitute-constants: false,
+  approx: false,
 ) -> function
 ```
 
@@ -378,6 +379,24 @@ By default, the built-in constants `pi` and `e` stay as symbols in the substitut
 
 A name that has been unloaded and reassigned, such as `pi := 4` after `unload("pi")`, is an ordinary variable and is always substituted.
 
+### `approx`
+
+`bool` or `auto` — optional, named — default: `false`
+
+The sign in front of the calculated result. `false` always shows `=`, `true` always shows `≈`, and `auto` shows `≈` only when the shown result was rounded. Earlier steps, such as the substitution, keep `=`. Each runner call can override it with `approx:`.
+
+```typ
+#let eq = calculation-builder(digits: 2, approx: auto)
+#eq($ x := 10 / 3 $)
+// x = 10/3 ≈ 3.33
+#eq($ 2 dot 1.25 $)
+// 2 ⋅ 1.25 = 2.5
+#eq($ 10 / 4 $, approx: true)
+// 10/4 ≈ 2.5
+```
+
+Rounding is checked against the exact value, so floating-point noise such as `0.1 + 0.2` does not count. For vectors, matrices, and `±` results, `auto` shows `≈` when any shown number was rounded. Symbolic results always use `=`.
+
 ## Returned runner
 
 `calculation-builder` returns a function with this interface:
@@ -399,6 +418,7 @@ runner(
   caption: none,
   gap: 0.65em,
   supplement: builder-supplement,
+  approx: builder-approx,
 ) -> content or dictionary
 ```
 

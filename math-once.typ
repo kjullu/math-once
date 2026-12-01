@@ -1,4 +1,4 @@
-// math-once v0.51.0
+// Approximate result sign (0.51.0)
 // Reusable calculations with a unit-aware evaluator.
 
 #import "@preview/typcas:0.2.3": cas
@@ -4889,6 +4889,46 @@ let structure-equivalent(tokens, result) = {
   false
 }
 
+// Whether the shown number differs from the exact value, so the result was
+// rounded for display. Floating-point noise does not count as rounding.
+let displayed-number-rounded(value, exact: none, digits: none, significant-digits: none) = {
+  if exact == none { exact = value }
+  let tokens = display-number-tokens(value, exact: exact, digits: digits, significant-digits: significant-digits)
+  let shown = float(tokens.first().replace("\u{2212}", "-"))
+  let exact = float(exact)
+  if tokens.len() > 1 {
+    // Compare scientific output by its coefficient. Scaling it back by the
+    // power of ten could overflow near float.max or lose subnormal precision.
+    let normalized = calc.abs(exact)
+    while normalized >= 10 { normalized /= 10 }
+    while normalized < 1 { normalized *= 10 }
+    exact = if exact < 0 { -normalized } else { normalized }
+    // A carry such as 9.996 -> 10.0 is shown as 1.00 in the next decade.
+    if calc.abs(shown) < calc.abs(exact) / 5 { shown *= 10 }
+  }
+  calc.abs(shown - exact) > calc.max(calc.abs(exact), calc.abs(shown)) * 1e-12
+}
+
+let result-rounded(result) = {
+  if type(result) != dictionary { return false }
+  if result.at("alternatives", default: false) { return result.branches.any(result-rounded) }
+  if result.at("vector", default: false) { return result.components.any(result-rounded) }
+  if result.at("matrix", default: false) { return result.rows.any(row => row.any(result-rounded)) }
+  if "value" not in result { return false }
+  displayed-number-rounded(
+    result.value,
+    exact: result.at("exact", default: result.value),
+    digits: result.at("digits", default: none),
+    significant-digits: result.at("significant-digits", default: none),
+  )
+}
+
+let valid-approx(approx) = approx == auto or type(approx) == bool
+let approx-message = "approx must be true, false, or auto"
+
+// The sign in front of a calculated numeric result.
+let result-sign(approx, rounded) = if approx == true or (approx == auto and rounded) { sym.approx } else { math.eq }
+
 let render-result(result, aliases: (:), show-unit: true) = {
   if result.at("alternatives", default: false) {
     return result.branches.map(branch => render-result(branch, aliases: aliases, show-unit: show-unit)).join(
@@ -6060,7 +6100,7 @@ let normalize-math-unit-tokens(tokens) = {
 ///
 /// Use `to`, `=`, or the `unit` argument to request an output unit.
 /// `render: false` leaves `display` empty for callers that render their own.
-let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true, unloaded: (), aliases: (:), strict-units: false, soft: false, render: true, prepared-tokens: none) = {
+let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true, unloaded: (), aliases: (:), strict-units: false, soft: false, render: true, prepared-tokens: none, approx: false) = {
   if type(strict-units) != bool {
     return calculation-fail("strict-units must be a boolean", soft: soft)
   }
@@ -6149,7 +6189,7 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
       source: source,
     )
     let body = render-tokens(expression-tokens, scope: scope, aliases: aliases)
-    body += h(0.25em) + math.eq + h(0.25em) + render-result(result, aliases: aliases)
+    body += h(0.25em) + result-sign(approx, result-rounded(result)) + h(0.25em) + render-result(result, aliases: aliases)
     result.insert("display", math.equation(body, block: block))
     return result
   }
@@ -6269,7 +6309,10 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
   let value = calc.round(exact, digits: digits)
   let display = if render {
     let scientific-output = is-scientific-size-unit(output-unit)
-    let display-body = render-tokens(expression-tokens, scope: scope, aliases: aliases) + h(0.25em) + math.eq + h(0.25em)
+    let sign = if approx == false { math.eq } else {
+      result-sign(approx, displayed-number-rounded(value, exact: exact, digits: digits, significant-digits: significant))
+    }
+    let display-body = render-tokens(expression-tokens, scope: scope, aliases: aliases) + h(0.25em) + sign + h(0.25em)
     if output-unit != none {
       let output-tokens = if target-tokens != none { target-tokens } else { tokenize(output-unit) }
       if scientific-output {
@@ -6333,7 +6376,11 @@ let calculation-builder(
   strict: false,
   strict-units: false,
   substitute-constants: false,
+  approx: false,
 ) = {
+  if not valid-approx(approx) {
+    panic("math-once calculation-builder: " + approx-message)
+  }
   let initial-state-dict = _pairs-to-dict(initial-state)
   if initial-state-dict == none {
     panic("math-once calculation-builder: `initial-state:` must be a dictionary of starting values, such as `initial-state: (g: 9.82)`, not " + repr(initial-state))
@@ -6430,17 +6477,21 @@ let calculation-builder(
       let (expanded, has-variables) = if spec.show-substitution {
         expand-variables(tokens, current, substitute-constants: substitute-constants)
       } else { (tokens, false) }
-      if has-variables and spec.show-substitution {
-        labelled-body += h(0.25em) + math.eq + h(0.25em) + render-tokens(expanded, aliases: aliases)
-      }
       let last-visible-tokens = if has-variables and spec.show-substitution { expanded } else { tokens }
       let structure-result = (type(result) == dictionary
         and (result.at("vector", default: false) or result.at("matrix", default: false)))
-      if ((structure-result and not structure-equivalent(last-visible-tokens, result))
+      let shows-result-step = ((structure-result and not structure-equivalent(last-visible-tokens, result))
         or result.at("alternatives", default: false)
         or (not structure-result
-          and not equivalent-tokens(last-visible-tokens, result-tokens(result)))) {
-        labelled-body += h(0.25em) + math.eq + h(0.25em) + render-result(result, aliases: aliases, show-unit: spec.show-unit)
+          and not equivalent-tokens(last-visible-tokens, result-tokens(result))))
+      let sign = result-sign(spec.approx, result-rounded(result))
+      if has-variables and spec.show-substitution {
+        // A substitution that already reads as the result is the last step.
+        let substitution-sign = if shows-result-step { math.eq } else { sign }
+        labelled-body += h(0.25em) + substitution-sign + h(0.25em) + render-tokens(expanded, aliases: aliases)
+      }
+      if shows-result-step {
+        labelled-body += h(0.25em) + sign + h(0.25em) + render-result(result, aliases: aliases, show-unit: spec.show-unit)
       }
     }
     let visible-body = if spec.result-only {
@@ -6850,15 +6901,19 @@ let calculation-builder(
       let (expanded, has-variables) = if spec.show-substitution {
         expand-variables(tokens, current, substitute-constants: substitute-constants)
       } else { (tokens, false) }
-      if has-variables and show-substitution {
-        labelled-body += h(0.25em) + math.eq + h(0.25em) + render-tokens(expanded, aliases: aliases)
-      }
       let last-visible-tokens = if has-variables and show-substitution { expanded } else { tokens }
-      if ((is-structure-result(result) and not structure-equivalent(last-visible-tokens, result))
+      let shows-result-step = ((is-structure-result(result) and not structure-equivalent(last-visible-tokens, result))
         or result.at("alternatives", default: false)
         or (not is-structure-result(result)
-          and not equivalent-tokens(last-visible-tokens, result-tokens(result)))) {
-        labelled-body += h(0.25em) + math.eq + h(0.25em) + render-result(result, aliases: aliases, show-unit: show-unit)
+          and not equivalent-tokens(last-visible-tokens, result-tokens(result))))
+      let sign = result-sign(spec.approx, result-rounded(result))
+      if has-variables and show-substitution {
+        // A substitution that already reads as the result is the last step.
+        let substitution-sign = if shows-result-step { math.eq } else { sign }
+        labelled-body += h(0.25em) + substitution-sign + h(0.25em) + render-tokens(expanded, aliases: aliases)
+      }
+      if shows-result-step {
+        labelled-body += h(0.25em) + sign + h(0.25em) + render-result(result, aliases: aliases, show-unit: show-unit)
       }
       labelled-body
     }
@@ -6867,7 +6922,7 @@ let calculation-builder(
   let variables = builder-state(key, initial: initial-state)
   let runner-options = (
     "digits", "auto-digits", "unit", "size", "show-result", "show-substitution",
-    "show-unit", "result-only", "hidden", "block", "label", "caption", "gap", "supplement",
+    "show-unit", "result-only", "hidden", "block", "label", "caption", "gap", "supplement", "approx",
   )
   (
     ..args,
@@ -6885,7 +6940,11 @@ let calculation-builder(
     caption: none,
     gap: 0.65em,
     supplement: supplement,
+    approx: approx,
   ) => {
+    if not valid-approx(approx) {
+      panic("math-once calculation-builder: " + approx-message)
+    }
     if args.pos().len() > 1 {
       panic("math-once calculate: the runner accepts at most one expression")
     }
@@ -7045,6 +7104,7 @@ let calculation-builder(
       show-substitution: show-substitution,
       show-unit: show-unit,
       result-only: result-only,
+      approx: approx,
     )
     // Created once here, the update stays identical in every layout pass.
     let update = if parsed-function != none {
@@ -7323,6 +7383,8 @@ let rename-unit(from, to, key: "math-once-calculation") = {
 (
   calculate: calculate,
   automatic-precision: automatic-precision,
+  valid-approx: valid-approx,
+  approx-message: approx-message,
   calculation-builder: calculation-builder,
   reset: reset,
   reset-variables: reset-variables,
@@ -7367,12 +7429,16 @@ let rename-unit(from, to, key: "math-once-calculation") = {
 /// - `block`: Whether the rendered equation is centered. Default: `true`.
 /// - `strict-units`: Reject unknown quoted units instead of treating them as
 ///   opaque custom units. Default: `false`.
+/// - `approx`: Sign in front of the result. `false` shows `=`, `true` shows
+///   `≈`, and `auto` shows `≈` only when the shown result is rounded.
+///   Default: `false`.
 ///
 /// Returns a dictionary with `display`, `value`, `exact`, `si-value`,
 /// `dimensions`, `unit`, `size`, and `source`.
 /// A paired-sign expression instead returns `alternatives: true`, `display`,
 /// and tuples named `branches`, `values`, `exacts`, `si-values`, and `units`.
-#let calculate(source, digits: none, auto-digits: "decimal", scope: (:), unit: none, size: none, block: true, strict-units: false) = {
+#let calculate(source, digits: none, auto-digits: "decimal", scope: (:), unit: none, size: none, block: true, strict-units: false, approx: false) = {
+  if not (_engine.valid-approx)(approx) { panic("math-once calculate: " + _engine.approx-message) }
   let unit-error = _unit-option-error(unit)
   if unit-error != none { panic("math-once calculate: " + unit-error) }
   let scope-dict = _pairs-to-dict(scope)
@@ -7391,6 +7457,7 @@ let rename-unit(from, to, key: "math-once-calculation") = {
     size: size,
     block: block,
     strict-units: strict-units,
+    approx: approx,
   )
 }
 
@@ -7415,11 +7482,14 @@ let rename-unit(from, to, key: "math-once-calculation") = {
 /// - `substitute-constants`: Show the numeric values of the built-in constants
 ///   `pi` and `e` in the substituted step instead of their symbols.
 ///   Default: `false`.
+/// - `approx`: Default sign in front of calculated numeric results. `false`
+///   shows `=`, `true` shows `≈`, and `auto` shows `≈` only when the shown
+///   result is rounded. Symbolic results always use `=`. Default: `false`.
 ///
 /// The returned runner accepts zero or one string, raw block, or Typst math
 /// equation plus the named `digits`, `auto-digits`, `unit`, `size`, `show-result`,
 /// `show-substitution`, `show-unit`, `result-only`, `hidden`, `block`, `label`, `caption`,
-/// `gap`, and `supplement` overrides.
+/// `gap`, `supplement`, and `approx` overrides.
 /// Set `show-result: false` on a `:=` definition to store the exact calculated
 /// value while showing only the written definition.
 /// Scalar, vector, and matrix functions can also be stored with `:=`, such as
@@ -7447,6 +7517,7 @@ let rename-unit(from, to, key: "math-once-calculation") = {
   strict: false,
   strict-units: false,
   substitute-constants: false,
+  approx: false,
 ) = (_engine.calculation-builder)(
   initial-state: initial-state,
   key: key,
@@ -7457,6 +7528,7 @@ let rename-unit(from, to, key: "math-once-calculation") = {
   strict: strict,
   strict-units: strict-units,
   substitute-constants: substitute-constants,
+  approx: approx,
 )
 
 /// Reset all builder state, or explicitly select categories and names.
