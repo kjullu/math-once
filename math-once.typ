@@ -1,7 +1,5 @@
-// math-once v0.51.0
+// Faster calculation and rendering pipeline (0.51.0)
 // Reusable calculations with a unit-aware evaluator.
-
-#import "@preview/typcas:0.2.3": cas
 
 // Convert a dictionary or an array of (name, value) pairs to a dictionary.
 // Returns none for anything else.
@@ -171,7 +169,8 @@
 // parser in one value leaves only the documented wrappers below as public API.
 #let _engine = {
 
-let zero-dim = (
+let zero-dim = (0, 0, 0, 0, 0, 0, 0, 0, 0)
+let zero-dim-dict = (
   length: 0,
   mass: 0,
   time: 0,
@@ -182,75 +181,121 @@ let zero-dim = (
   information: 0,
   logratio: 0,
 )
+let dim-length-1 = (1, 0, 0, 0, 0, 0, 0, 0, 0)
+let dim-temperature-1 = (0, 0, 0, 0, 1, 0, 0, 0, 0)
 
-let dim(..values) = {
-  let result = zero-dim
-  for (name, value) in values.named() {
-    result.insert(name, value)
-  }
-  result
+let dim(
+  length: 0,
+  mass: 0,
+  time: 0,
+  current: 0,
+  temperature: 0,
+  amount: 0,
+  luminosity: 0,
+  information: 0,
+  logratio: 0,
+) = (length, mass, time, current, temperature, amount, luminosity, information, logratio)
+
+let dims-to-dict(d) = if d == zero-dim {
+  zero-dim-dict
+} else {
+  (
+    length: d.at(0),
+    mass: d.at(1),
+    time: d.at(2),
+    current: d.at(3),
+    temperature: d.at(4),
+    amount: d.at(5),
+    luminosity: d.at(6),
+    information: d.at(7),
+    logratio: d.at(8),
+  )
 }
 
+let dict-to-dims(d) = if type(d) == array {
+  d
+} else if d == zero-dim-dict {
+  zero-dim
+} else {
+  (
+    d.at("length", default: 0),
+    d.at("mass", default: 0),
+    d.at("time", default: 0),
+    d.at("current", default: 0),
+    d.at("temperature", default: 0),
+    d.at("amount", default: 0),
+    d.at("luminosity", default: 0),
+    d.at("information", default: 0),
+    d.at("logratio", default: 0),
+  )
+}
+
+let dim-key(d) = (
+  str(d.at(0)) + "," + str(d.at(1)) + "," + str(d.at(2)) + ","
+  + str(d.at(3)) + "," + str(d.at(4)) + "," + str(d.at(5)) + ","
+  + str(d.at(6)) + "," + str(d.at(7)) + "," + str(d.at(8))
+)
+
 let units = (
-  m:   (scale: 1.0, dims: dim(length: 1)),
-  km:  (scale: 1000.0, dims: dim(length: 1)),
-  dm:  (scale: 0.1, dims: dim(length: 1)),
-  cm:  (scale: 0.01, dims: dim(length: 1)),
-  mm:  (scale: 0.001, dims: dim(length: 1)),
-  um:  (scale: 0.000001, dims: dim(length: 1)),
-  nm:  (scale: 0.000000001, dims: dim(length: 1)),
-  pm:  (scale: 0.000000000001, dims: dim(length: 1)),
-  s:   (scale: 1.0, dims: dim(time: 1)),
-  min: (scale: 60.0, dims: dim(time: 1)),
-  h:   (scale: 3600.0, dims: dim(time: 1)),
-  t:   (scale: 1000.0, dims: dim(mass: 1)),
-  g:   (scale: 0.001, dims: dim(mass: 1)),
-  kg:  (scale: 1.0, dims: dim(mass: 1)),
-  L:   (scale: 0.001, dims: dim(length: 3)),
-  mL:  (scale: 0.000001, dims: dim(length: 3)),
-  Hz:  (scale: 1.0, dims: dim(time: -1)),
-  N:   (scale: 1.0, dims: dim(length: 1, mass: 1, time: -2)),
-  Nm:  (scale: 1.0, dims: dim(length: 2, mass: 1, time: -2)),
-  Ncm: (scale: 0.01, dims: dim(length: 2, mass: 1, time: -2)),
-  Nmm: (scale: 0.001, dims: dim(length: 2, mass: 1, time: -2)),
-  Pa:  (scale: 1.0, dims: dim(length: -1, mass: 1, time: -2)),
-  J:   (scale: 1.0, dims: dim(length: 2, mass: 1, time: -2)),
-  W:   (scale: 1.0, dims: dim(length: 2, mass: 1, time: -3)),
-  A:   (scale: 1.0, dims: dim(current: 1)),
-  K:   (scale: 1.0, dims: dim(temperature: 1)),
-  mol: (scale: 1.0, dims: dim(amount: 1)),
-  cd:  (scale: 1.0, dims: dim(luminosity: 1)),
-  rad: (scale: 1.0, dims: dim()),
-  sr:  (scale: 1.0, dims: dim()),
-  deg: (scale: calc.pi / 180, dims: dim()),
-  C:   (scale: 1.0, dims: dim(time: 1, current: 1)),
-  V:   (scale: 1.0, dims: dim(length: 2, mass: 1, time: -3, current: -1)),
-  F:   (scale: 1.0, dims: dim(length: -2, mass: -1, time: 4, current: 2)),
-  ohm: (scale: 1.0, dims: dim(length: 2, mass: 1, time: -3, current: -2)),
-  S:   (scale: 1.0, dims: dim(length: -2, mass: -1, time: 3, current: 2)),
-  Wb:  (scale: 1.0, dims: dim(length: 2, mass: 1, time: -2, current: -1)),
-  T:   (scale: 1.0, dims: dim(mass: 1, time: -2, current: -1)),
-  H:   (scale: 1.0, dims: dim(length: 2, mass: 1, time: -2, current: -2)),
-  lm:  (scale: 1.0, dims: dim(luminosity: 1)),
-  lx:  (scale: 1.0, dims: dim(length: -2, luminosity: 1)),
-  Bq:  (scale: 1.0, dims: dim(time: -1)),
-  Gy:  (scale: 1.0, dims: dim(length: 2, time: -2)),
-  Sv:  (scale: 1.0, dims: dim(length: 2, time: -2)),
-  kat: (scale: 1.0, dims: dim(time: -1, amount: 1)),
-  Wh:  (scale: 3600.0, dims: dim(length: 2, mass: 1, time: -2)),
-  bar: (scale: 100000.0, dims: dim(length: -1, mass: 1, time: -2)),
-  atm: (scale: 101325.0, dims: dim(length: -1, mass: 1, time: -2)),
-  eV:  (scale: 1.602176634e-19, dims: dim(length: 2, mass: 1, time: -2)),
-  cal: (scale: 4.184, dims: dim(length: 2, mass: 1, time: -2)),
-  day: (scale: 86400.0, dims: dim(time: 1)),
-  week: (scale: 604800.0, dims: dim(time: 1)),
-  ton: (scale: 1000.0, dims: dim(mass: 1)),
-  inch: (scale: 0.0254, dims: dim(length: 1)),
-  ft: (scale: 0.3048, dims: dim(length: 1)),
-  yd: (scale: 0.9144, dims: dim(length: 1)),
-  mi: (scale: 1609.344, dims: dim(length: 1)),
-  kn: (scale: 1852.0 / 3600, dims: dim(length: 1, time: -1)),
-  mph: (scale: 1609.344 / 3600, dims: dim(length: 1, time: -1)),
+  m:   (scale: 1.0, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  km:  (scale: 1000.0, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  dm:  (scale: 0.1, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  cm:  (scale: 0.01, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  mm:  (scale: 0.001, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  um:  (scale: 0.000001, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  nm:  (scale: 0.000000001, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  pm:  (scale: 0.000000000001, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  s:   (scale: 1.0, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  min: (scale: 60.0, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  h:   (scale: 3600.0, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  t:   (scale: 1000.0, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  g:   (scale: 0.001, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  kg:  (scale: 1.0, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  L:   (scale: 0.001, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  mL:  (scale: 0.000001, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  Hz:  (scale: 1.0, dims: (0, 0, -1, 0, 0, 0, 0, 0, 0)),
+  N:   (scale: 1.0, dims: (1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  Nm:  (scale: 1.0, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  Ncm: (scale: 0.01, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  Nmm: (scale: 0.001, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  Pa:  (scale: 1.0, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  J:   (scale: 1.0, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  W:   (scale: 1.0, dims: (2, 1, -3, 0, 0, 0, 0, 0, 0)),
+  A:   (scale: 1.0, dims: (0, 0, 0, 1, 0, 0, 0, 0, 0)),
+  K:   (scale: 1.0, dims: (0, 0, 0, 0, 1, 0, 0, 0, 0)),
+  mol: (scale: 1.0, dims: (0, 0, 0, 0, 0, 1, 0, 0, 0)),
+  cd:  (scale: 1.0, dims: (0, 0, 0, 0, 0, 0, 1, 0, 0)),
+  rad: (scale: 1.0, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)),
+  sr:  (scale: 1.0, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)),
+  deg: (scale: calc.pi / 180, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)),
+  C:   (scale: 1.0, dims: (0, 0, 1, 1, 0, 0, 0, 0, 0)),
+  V:   (scale: 1.0, dims: (2, 1, -3, -1, 0, 0, 0, 0, 0)),
+  F:   (scale: 1.0, dims: (-2, -1, 4, 2, 0, 0, 0, 0, 0)),
+  ohm: (scale: 1.0, dims: (2, 1, -3, -2, 0, 0, 0, 0, 0)),
+  S:   (scale: 1.0, dims: (-2, -1, 3, 2, 0, 0, 0, 0, 0)),
+  Wb:  (scale: 1.0, dims: (2, 1, -2, -1, 0, 0, 0, 0, 0)),
+  T:   (scale: 1.0, dims: (0, 1, -2, -1, 0, 0, 0, 0, 0)),
+  H:   (scale: 1.0, dims: (2, 1, -2, -2, 0, 0, 0, 0, 0)),
+  lm:  (scale: 1.0, dims: (0, 0, 0, 0, 0, 0, 1, 0, 0)),
+  lx:  (scale: 1.0, dims: (-2, 0, 0, 0, 0, 0, 1, 0, 0)),
+  Bq:  (scale: 1.0, dims: (0, 0, -1, 0, 0, 0, 0, 0, 0)),
+  Gy:  (scale: 1.0, dims: (2, 0, -2, 0, 0, 0, 0, 0, 0)),
+  Sv:  (scale: 1.0, dims: (2, 0, -2, 0, 0, 0, 0, 0, 0)),
+  kat: (scale: 1.0, dims: (0, 0, -1, 0, 0, 1, 0, 0, 0)),
+  Wh:  (scale: 3600.0, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  bar: (scale: 100000.0, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  atm: (scale: 101325.0, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  eV:  (scale: 1.602176634e-19, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  cal: (scale: 4.184, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  day: (scale: 86400.0, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  week: (scale: 604800.0, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  ton: (scale: 1000.0, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  inch: (scale: 0.0254, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  ft: (scale: 0.3048, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  yd: (scale: 0.9144, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  mi: (scale: 1609.344, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  kn: (scale: 1852.0 / 3600, dims: (1, 0, -1, 0, 0, 0, 0, 0, 0)),
+  mph: (scale: 1609.344 / 3600, dims: (1, 0, -1, 0, 0, 0, 0, 0, 0)),
 )
 
 // Symbol and spelling aliases that cannot all be written as dictionary keys.
@@ -269,250 +314,250 @@ units.insert("hr", units.h)
 // Generated from Qalculate 5.10's built-in unit catalog; see
 // tools/audit-qalc-units.py. Runtime use remains dependency-free.
 let qalc-unit-definitions = (
-  (names: ("AstronomicalUnit", "au"), scale: 149597870700, dims: dim(length: 1)),
-  (names: ("AtomicMassUnit", "u", "AMU"), scale: 1.66053907e-27, dims: dim(mass: 1)),
-  (names: ("BohrUnit",), scale: 5.2917721e-11, dims: dim(length: 1)),
-  (names: ("BoltzmannUnit", "k_Bunit"), scale: 1.380649e-23, dims: dim(mass: 1, length: 2, temperature: -1, time: -2)),
-  (names: ("Btu",), scale: 1055.05585262, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("Calorie",), scale: 4184, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("DryPint", "dry_pt"), scale: 0.0005506104713575, dims: dim(length: 3)),
-  (names: ("DryQuart", "dry_qt"), scale: 0.001101220942715, dims: dim(length: 3)),
-  (names: ("ElectronUnit", "m_eunit"), scale: 9.1093837139e-31, dims: dim(mass: 1)),
-  (names: ("FluidDrachm", "fl_dr"), scale: 3.696691195313e-06, dims: dim(length: 3)),
-  (names: ("FluidOunce", "fl_oz"), scale: 2.95735295625e-05, dims: dim(length: 3)),
-  (names: ("FootCandle", "fc"), scale: 10.763910417, dims: dim(luminosity: 1, length: -2)),
-  (names: ("FootLambert",), scale: 3.4262591, dims: dim(luminosity: 1, length: -2)),
-  (names: ("GregorianYear", "a_g"), scale: 31556952, dims: dim(time: 1)),
-  (names: ("ImperialBushel", "bu_UK"), scale: 0.03636872, dims: dim(length: 3)),
-  (names: ("ImperialFluidDrachm", "fl_dr_UK"), scale: 3.5516328125e-06, dims: dim(length: 3)),
-  (names: ("ImperialFluidOunce", "fl_oz_UK"), scale: 2.84130625e-05, dims: dim(length: 3)),
-  (names: ("ImperialFluidScruple",), scale: 1.183877604167e-06, dims: dim(length: 3)),
-  (names: ("ImperialGallon", "gal_UK"), scale: 0.00454609, dims: dim(length: 3)),
-  (names: ("ImperialGill", "gi_UK"), scale: 0.0001420653125, dims: dim(length: 3)),
-  (names: ("ImperialMinim",), scale: 5.9193880208e-08, dims: dim(length: 3)),
-  (names: ("ImperialPint", "pt_UK"), scale: 0.00056826125, dims: dim(length: 3)),
-  (names: ("ImperialQuart", "qt_UK"), scale: 0.0011365225, dims: dim(length: 3)),
-  (names: ("JohnsonPica",), scale: 0.0042164, dims: dim(length: 1)),
-  (names: ("LightHour",), scale: 1079252848800, dims: dim(length: 1)),
-  (names: ("LightMinute",), scale: 17987547480, dims: dim(length: 1)),
-  (names: ("LightSecond",), scale: 299792458, dims: dim(length: 1)),
-  (names: ("LiquidPint", "liq_pt"), scale: 0.000473176473, dims: dim(length: 3)),
-  (names: ("LiquidQuart", "liq_qt"), scale: 0.000946352946, dims: dim(length: 3)),
-  (names: ("LongHundredweight", "l_cwt"), scale: 50.80234544, dims: dim(mass: 1)),
-  (names: ("LongTon", "l_ton"), scale: 1016.0469088, dims: dim(mass: 1)),
-  (names: ("NauticalMile", "nmi"), scale: 1852, dims: dim(length: 1)),
-  (names: ("NewDidot",), scale: 0.000375, dims: dim(length: 1)),
-  (names: ("OctalDigit",), scale: 3, dims: dim(information: 1)),
-  (names: ("OunceForce", "ozf"), scale: 0.278013850954, dims: dim(mass: 1, length: 1, time: -2)),
-  (names: ("PS", "pferdestärke"), scale: 735.49875, dims: dim(mass: 1, length: 2, time: -3)),
-  (names: ("PiedDuRoi",), scale: 0.324839384971, dims: dim(length: 1)),
-  (names: ("PlanckCharge", "q_P"), scale: 1.87554604e-18, dims: dim(current: 1, time: 1)),
-  (names: ("PlanckLength", "l_P"), scale: 1.616255e-35, dims: dim(length: 1)),
-  (names: ("PlanckMass", "m_P"), scale: 2.176e-08, dims: dim(mass: 1)),
-  (names: ("PlanckTemperature", "T_P"), scale: 1.416784e32, dims: dim(temperature: 1)),
-  (names: ("PlanckTime", "t_P"), scale: 5.391247e-44, dims: dim(time: 1)),
-  (names: ("PlanckUnit", "ℏ_unit"), scale: 1.054571817e-34, dims: dim(mass: 1, length: 2, time: -1)),
-  (names: ("PoundForce", "lbf"), scale: 4.448221615, dims: dim(mass: 1, length: 1, time: -2)),
-  (names: ("RackUnit", "U", "RU"), scale: 0.04445, dims: dim(length: 1)),
-  (names: ("RadRadioactivity",), scale: 0.01, dims: dim(length: 2, time: -2)),
-  (names: ("RydbergUnit", "Ry"), scale: 2.179872361e-18, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("ShortTon", "s_ton"), scale: 907.18474, dims: dim(mass: 1)),
-  (names: ("SolarLuminosity", "L_☉"), scale: 3.828e26, dims: dim(mass: 1, length: 2, time: -3)),
-  (names: ("SolarMass", "M_☉"), scale: 1.98847e30, dims: dim(mass: 1)),
-  (names: ("SolarRadius", "R_☉"), scale: 695700000, dims: dim(length: 1)),
-  (names: ("TexPoint", "pt_TeX"), scale: 0.000351459803515, dims: dim(length: 1)),
-  (names: ("TexScaledPoint", "sp_TeX"), scale: 5.362851006e-09, dims: dim(length: 1)),
-  (names: ("ThermISO", "thm_ISO"), scale: 105506000, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("ThermUS", "thm_US"), scale: 105480400, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("TonRefrigaration", "TOR"), scale: 3516.852842067, dims: dim(mass: 1, length: 2, time: -3)),
-  (names: ("TropicalYear", "a_t"), scale: 31556925.216, dims: dim(time: 1)),
-  (names: ("TroyOunce", "oz_t"), scale: 0.0311034768, dims: dim(mass: 1)),
-  (names: ("TroyPound", "lb_t"), scale: 0.3732417216, dims: dim(mass: 1)),
-  (names: ("US_foot", "ft_US"), scale: 0.304800609601, dims: dim(length: 1)),
-  (names: ("US_inch", "in_US"), scale: 0.0254000508, dims: dim(length: 1)),
-  (names: ("US_mile", "mi_US"), scale: 1609.347219, dims: dim(length: 1)),
-  (names: ("US_point", "pt_US"), scale: 0.000351366666667, dims: dim(length: 1)),
-  (names: ("US_rod", "rd_US"), scale: 5.029210058, dims: dim(length: 1)),
-  (names: ("abampere", "abA", "Bi", "biot"), scale: 10, dims: dim(current: 1)),
-  (names: ("abcoulomb", "abC", "aC"), scale: 10, dims: dim(current: 1, time: 1)),
-  (names: ("abhenry", "abH"), scale: 1e-09, dims: dim(mass: 1, length: 2, current: -2, time: -2)),
-  (names: ("abohm", "abΩ"), scale: 1e-09, dims: dim(mass: 1, length: 2, current: -2, time: -3)),
-  (names: ("abvolt", "abV"), scale: 1e-08, dims: dim(mass: 1, length: 2, current: -1, time: -3)),
-  (names: ("acre",), scale: 4046.8564224, dims: dim(length: 2)),
-  (names: ("agate",), scale: 0.001940277778, dims: dim(length: 1)),
-  (names: ("ampere", "A", "amp"), scale: 1, dims: dim(current: 1)),
-  (names: ("angstrom", "Å", "ångström"), scale: 1e-10, dims: dim(length: 1)),
-  (names: ("arcminute", "arcmin"), scale: 0.000290888208666, dims: dim()),
-  (names: ("arcsecond", "arcsec"), scale: 4.848136811e-06, dims: dim()),
-  (names: ("are", "a"), scale: 100, dims: dim(length: 2)),
-  (names: ("atmosphere", "atm"), scale: 101325, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("bar",), scale: 100000, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("barn", "b"), scale: 1e-28, dims: dim(length: 2)),
-  (names: ("barrel", "bbl"), scale: 0.158987295, dims: dim(length: 3)),
-  (names: ("barye", "Ba"), scale: 0.1, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("becquerel", "Bq"), scale: 1, dims: dim(time: -1)),
-  (names: ("bel",), scale: 1.151292546, dims: dim(logratio: 1)),
-  (names: ("bit", "shannon", "Sh", "BinaryDigit"), scale: 1, dims: dim(information: 1)),
-  (names: ("bushel", "bu"), scale: 0.03523907, dims: dim(length: 3)),
-  (names: ("byte", "B", "octet", "o"), scale: 8, dims: dim(information: 1)),
-  (names: ("c_unit",), scale: 299792458, dims: dim(length: 1, time: -1)),
-  (names: ("cal_IT",), scale: 4.1868, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("cal_fifteen",), scale: 4.2, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("cal_mean",), scale: 4.19002, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("calorie", "cal"), scale: 4.184, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("candela", "cd"), scale: 1, dims: dim(luminosity: 1)),
-  (names: ("carat",), scale: 0.0002, dims: dim(mass: 1)),
-  (names: ("celsius", "oC", "°C", "℃", "centigrade"), scale: 1, dims: dim(temperature: 1), offset: 273.15),
-  (names: ("cfm",), scale: 0.0004719474432, dims: dim(length: 3, time: -1)),
-  (names: ("cfs",), scale: 0.028316847, dims: dim(length: 3, time: -1)),
-  (names: ("chain", "ch"), scale: 20.1168, dims: dim(length: 1)),
-  (names: ("cicero",), scale: 0.004511658125, dims: dim(length: 1)),
-  (names: ("cmil",), scale: 5.06707479097e-10, dims: dim(length: 2)),
-  (names: ("coulomb", "C"), scale: 1, dims: dim(current: 1, time: 1)),
-  (names: ("cup",), scale: 0.0002365882365, dims: dim(length: 3)),
-  (names: ("curie", "Ci"), scale: 37000000000, dims: dim(time: -1)),
-  (names: ("dalton", "Da"), scale: 1.66053907e-27, dims: dim(mass: 1)),
-  (names: ("daraf",), scale: 1, dims: dim(mass: 1, length: 2, current: -2, time: -4)),
-  (names: ("darcy",), scale: 9.86923267e-13, dims: dim(length: 2)),
-  (names: ("day", "d"), scale: 86400, dims: dim(time: 1)),
-  (names: ("debye", "D"), scale: 3.33564095198152e-30, dims: dim(current: 1, length: 1, time: 1)),
-  (names: ("decare", "da"), scale: 1000, dims: dim(length: 2)),
-  (names: ("decibel", "dB"), scale: 0.115129255, dims: dim(logratio: 1)),
-  (names: ("declet",), scale: 10, dims: dim(information: 1)),
-  (names: ("degree", "degrees", "deg", "°"), scale: 0.01745329252, dims: dim()),
-  (names: ("dessertspoon",), scale: 1e-05, dims: dim(length: 3)),
-  (names: ("didot", "dd"), scale: 0.000375971510383, dims: dim(length: 1)),
-  (names: ("dram", "dr"), scale: 0.001771845195, dims: dim(mass: 1)),
-  (names: ("dyne", "dyn"), scale: 1e-05, dims: dim(mass: 1, length: 1, time: -2)),
-  (names: ("e_unit", "q_A"), scale: 1.602176634e-19, dims: dim(current: 1, time: 1)),
-  (names: ("einstein",), scale: 1, dims: dim(amount: 1)),
-  (names: ("electronvolt", "eV"), scale: 1.602176634e-19, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("erg",), scale: 1e-07, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("fahrenheit", "oF", "°F", "℉"), scale: 0.555555555555556, dims: dim(temperature: 1), offset: 255.372222222222),
-  (names: ("farad", "F"), scale: 1, dims: dim(current: 2, time: 4, mass: -1, length: -2)),
-  (names: ("fathom",), scale: 1.8288, dims: dim(length: 1)),
-  (names: ("foe",), scale: 1e44, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("foot", "ft"), scale: 0.3048, dims: dim(length: 1)),
-  (names: ("fortnight",), scale: 1209600, dims: dim(time: 1)),
-  (names: ("furlong", "fur"), scale: 201.168, dims: dim(length: 1)),
-  (names: ("galileo", "Gal"), scale: 0.01, dims: dim(length: 1, time: -2)),
-  (names: ("gallon", "gal"), scale: 0.003785411784, dims: dim(length: 3)),
-  (names: ("gauss",), scale: 0.0001, dims: dim(mass: 1, current: -1, time: -2)),
-  (names: ("gee",), scale: 9.80665, dims: dim(length: 1, time: -2)),
-  (names: ("gill", "gi"), scale: 0.00011829411825, dims: dim(length: 3)),
-  (names: ("gph",), scale: 1.051503273e-06, dims: dim(length: 3, time: -1)),
-  (names: ("gpm",), scale: 6.30901964e-05, dims: dim(length: 3, time: -1)),
-  (names: ("gradian", "gra", "gon"), scale: 0.015707963268, dims: dim()),
-  (names: ("grain", "gr"), scale: 6.479891e-05, dims: dim(mass: 1)),
-  (names: ("gram", "g"), scale: 0.001, dims: dim(mass: 1)),
-  (names: ("gramTNT", "gTNT"), scale: 4184, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("gray", "Gy"), scale: 1, dims: dim(length: 2, time: -2)),
-  (names: ("hand",), scale: 0.1016, dims: dim(length: 1)),
-  (names: ("hartley", "Hart", "dit", "DecimalDigit"), scale: 3.32192809488736, dims: dim(information: 1)),
-  (names: ("hartree", "Ha", "E_h"), scale: 4.359744722e-18, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("hectare", "ha"), scale: 10000, dims: dim(length: 2)),
-  (names: ("henry", "H"), scale: 1, dims: dim(mass: 1, length: 2, current: -2, time: -2)),
-  (names: ("hertz", "Hz"), scale: 1, dims: dim(time: -1)),
-  (names: ("horsepower", "hp"), scale: 745.699987158, dims: dim(mass: 1, length: 2, time: -3)),
-  (names: ("hour", "h", "hr", "hrs"), scale: 3600, dims: dim(time: 1)),
-  (names: ("hundredweight", "cwt", "cental", "centals"), scale: 45.359237, dims: dim(mass: 1)),
-  (names: ("inHg",), scale: 3386.388158, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("inWC", "iwg", "inH₂O"), scale: 249.08891, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("inch", "in"), scale: 0.0254, dims: dim(length: 1)),
-  (names: ("joule", "J"), scale: 1, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("katal", "kat"), scale: 1, dims: dim(amount: 1, time: -1)),
-  (names: ("kayser",), scale: 100, dims: dim(length: -1)),
-  (names: ("kcmil", "MCM"), scale: 5.06707479e-07, dims: dim(length: 2)),
-  (names: ("kelvin", "K"), scale: 1, dims: dim(temperature: 1)),
-  (names: ("knot",), scale: 0.514444444444, dims: dim(length: 1, time: -1)),
-  (names: ("ksi",), scale: 6894757.293, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("l_N", "ƛ_unit"), scale: 3.8615927e-13, dims: dim(length: 1)),
-  (names: ("lambert",), scale: 3183.098862, dims: dim(luminosity: 1, length: -2)),
-  (names: ("lightyear", "ly"), scale: 9.4607304725808e15, dims: dim(length: 1)),
-  (names: ("ligne",), scale: 0.002255829062, dims: dim(length: 1)),
-  (names: ("link", "li"), scale: 0.201168, dims: dim(length: 1)),
-  (names: ("liter", "L", "l", "litre"), scale: 0.001, dims: dim(length: 3)),
-  (names: ("lumen", "lm"), scale: 1, dims: dim(luminosity: 1)),
-  (names: ("lux", "lx"), scale: 1, dims: dim(luminosity: 1, length: -2)),
-  (names: ("mWC", "mwg", "mH₂O"), scale: 9806.65, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("maxwell", "Mx"), scale: 1e-08, dims: dim(mass: 1, length: 2, current: -1, time: -2)),
-  (names: ("meter", "m", "metre"), scale: 1, dims: dim(length: 1)),
-  (names: ("micron",), scale: 1e-06, dims: dim(length: 1)),
-  (names: ("mile", "mi"), scale: 1609.344, dims: dim(length: 1)),
-  (names: ("minim",), scale: 6.1611519922e-08, dims: dim(length: 3)),
-  (names: ("minute", "min"), scale: 60, dims: dim(time: 1)),
-  (names: ("mmHg",), scale: 133.322368421, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("molar",), scale: 1000, dims: dim(amount: 1, length: -3)),
-  (names: ("mole", "mol"), scale: 1, dims: dim(amount: 1)),
-  (names: ("month",), scale: 2629800, dims: dim(time: 1)),
-  (names: ("mpg",), scale: 425143.707430272, dims: dim(length: -2)),
-  (names: ("mph",), scale: 0.44704, dims: dim(length: 1, time: -1)),
-  (names: ("nat",), scale: 1.44269504088896, dims: dim(information: 1)),
-  (names: ("neper", "Np"), scale: 1, dims: dim(logratio: 1)),
-  (names: ("newton", "N"), scale: 1, dims: dim(mass: 1, length: 1, time: -2)),
-  (names: ("nibble", "nybble", "semioctet", "HexDigit", "HexadecimalDigit"), scale: 4, dims: dim(information: 1)),
-  (names: ("nonet",), scale: 9, dims: dim(information: 1)),
-  (names: ("oersted", "Oe"), scale: 79.577471546, dims: dim(current: 1, length: -1)),
-  (names: ("ohm", "Ω"), scale: 1, dims: dim(mass: 1, length: 2, current: -2, time: -3)),
-  (names: ("ounce", "oz"), scale: 0.028349523125, dims: dim(mass: 1)),
-  (names: ("parsec", "pc"), scale: 3.08567758149137e16, dims: dim(length: 1)),
-  (names: ("pascal", "Pa"), scale: 1, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("peck", "pk"), scale: 0.00880976754172, dims: dim(length: 3)),
-  (names: ("pennyweight", "pwt"), scale: 0.00155517384, dims: dim(mass: 1)),
-  (names: ("pfund",), scale: 0.5, dims: dim(mass: 1)),
-  (names: ("phot", "ph"), scale: 10000, dims: dim(luminosity: 1, length: -2)),
-  (names: ("pica",), scale: 0.004233333333, dims: dim(length: 1)),
-  (names: ("point", "pt", "pts", "bp_tex"), scale: 0.000352777777778, dims: dim(length: 1)),
-  (names: ("poise", "P"), scale: 0.1, dims: dim(mass: 1, length: -1, time: -1)),
-  (names: ("pond", "gf"), scale: 0.00980665, dims: dim(mass: 1, length: 1, time: -2)),
-  (names: ("pouce",), scale: 0.027069948748, dims: dim(length: 1)),
-  (names: ("pound", "lb"), scale: 0.45359237, dims: dim(mass: 1)),
-  (names: ("poundal", "pdl"), scale: 0.138254954376, dims: dim(mass: 1, length: 1, time: -2)),
-  (names: ("psi",), scale: 6894.757293, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("radian", "rad"), scale: 1, dims: dim()),
-  (names: ("rankine", "oR", "oRa", "°R", "°Ra"), scale: 0.555555555556, dims: dim(temperature: 1)),
-  (names: ("rem",), scale: 0.01, dims: dim(length: 2, time: -2)),
-  (names: ("rod", "rd"), scale: 5.0292, dims: dim(length: 1)),
-  (names: ("roentgen", "R", "röntgen"), scale: 0.000258, dims: dim(current: 1, time: 1, mass: -1)),
-  (names: ("rood",), scale: 1011.7141056, dims: dim(length: 2)),
-  (names: ("rpm",), scale: 0.10471975512, dims: dim(time: -1)),
-  (names: ("rutherford", "Rd"), scale: 1000000, dims: dim(time: -1)),
-  (names: ("second", "s"), scale: 1, dims: dim(time: 1)),
-  (names: ("section",), scale: 2589998.47, dims: dim(length: 2)),
-  (names: ("siemens", "S"), scale: 1, dims: dim(current: 2, time: 3, mass: -1, length: -2)),
-  (names: ("sievert", "Sv"), scale: 1, dims: dim(length: 2, time: -2)),
-  (names: ("slug",), scale: 14.593902937, dims: dim(mass: 1)),
-  (names: ("statcoulomb", "statC", "franklin", "Fr", "esu"), scale: 3.33564095198e-10, dims: dim(current: 1, time: 1)),
-  (names: ("statohm", "statΩ"), scale: 898755179000, dims: dim(mass: 1, length: 2, current: -2, time: -3)),
-  (names: ("statvolt", "statV"), scale: 299.792458, dims: dim(mass: 1, length: 2, current: -1, time: -3)),
-  (names: ("steradian", "sr"), scale: 1, dims: dim()),
-  (names: ("stilb", "sb"), scale: 10000, dims: dim(luminosity: 1, length: -2)),
-  (names: ("stokes", "St"), scale: 0.0001, dims: dim(length: 2, time: -1)),
-  (names: ("stone",), scale: 6.35029318, dims: dim(mass: 1)),
-  (names: ("sverdrup",), scale: 1000000, dims: dim(length: 3, time: -1)),
-  (names: ("tablespoon",), scale: 1.5e-05, dims: dim(length: 3)),
-  (names: ("teaspoon",), scale: 5e-06, dims: dim(length: 3)),
-  (names: ("tesla", "T"), scale: 1, dims: dim(mass: 1, current: -1, time: -2)),
-  (names: ("therm", "thm"), scale: 105505585.262, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("thermie", "th"), scale: 4186800, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("thou", "mil"), scale: 2.54e-05, dims: dim(length: 1)),
-  (names: ("toise",), scale: 1.94903631, dims: dim(length: 1)),
-  (names: ("tonTNT", "tTNT"), scale: 4184000000, dims: dim(mass: 1, length: 2, time: -2)),
-  (names: ("tonne", "ton"), scale: 1000, dims: dim(mass: 1)),
-  (names: ("torr", "Torr"), scale: 133.322368421, dims: dim(mass: 1, length: -1, time: -2)),
-  (names: ("township",), scale: 93239944.932, dims: dim(length: 2)),
-  (names: ("tribble",), scale: 12, dims: dim(information: 1)),
-  (names: ("trit", "TrinaryDigit", "TernaryDigit"), scale: 1.58496250072116, dims: dim(information: 1)),
-  (names: ("turn", "tr", "pla", "rev", "revolution", "cyc", "cycle"), scale: 6.283185307, dims: dim()),
-  (names: ("twip",), scale: 1.7638888889e-05, dims: dim(length: 1)),
-  (names: ("volt", "V"), scale: 1, dims: dim(mass: 1, length: 2, current: -1, time: -3)),
-  (names: ("watt", "W"), scale: 1, dims: dim(mass: 1, length: 2, time: -3)),
-  (names: ("weber", "Wb"), scale: 1, dims: dim(mass: 1, length: 2, current: -1, time: -2)),
-  (names: ("week",), scale: 604800, dims: dim(time: 1)),
-  (names: ("word",), scale: 16, dims: dim(information: 1)),
-  (names: ("yard", "yd"), scale: 0.9144, dims: dim(length: 1)),
-  (names: ("year", "a_j", "yr", "annus"), scale: 31557600, dims: dim(time: 1)),
-  (names: ("zentner",), scale: 50, dims: dim(mass: 1)),
+  (names: ("AstronomicalUnit", "au"), scale: 149597870700, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("AtomicMassUnit", "u", "AMU"), scale: 1.66053907e-27, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("BohrUnit",), scale: 5.2917721e-11, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("BoltzmannUnit", "k_Bunit"), scale: 1.380649e-23, dims: (2, 1, -2, 0, -1, 0, 0, 0, 0)),
+  (names: ("Btu",), scale: 1055.05585262, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("Calorie",), scale: 4184, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("DryPint", "dry_pt"), scale: 0.0005506104713575, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("DryQuart", "dry_qt"), scale: 0.001101220942715, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ElectronUnit", "m_eunit"), scale: 9.1093837139e-31, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("FluidDrachm", "fl_dr"), scale: 3.696691195313e-06, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("FluidOunce", "fl_oz"), scale: 2.95735295625e-05, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("FootCandle", "fc"), scale: 10.763910417, dims: (-2, 0, 0, 0, 0, 0, 1, 0, 0)),
+  (names: ("FootLambert",), scale: 3.4262591, dims: (-2, 0, 0, 0, 0, 0, 1, 0, 0)),
+  (names: ("GregorianYear", "a_g"), scale: 31556952, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("ImperialBushel", "bu_UK"), scale: 0.03636872, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ImperialFluidDrachm", "fl_dr_UK"), scale: 3.5516328125e-06, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ImperialFluidOunce", "fl_oz_UK"), scale: 2.84130625e-05, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ImperialFluidScruple",), scale: 1.183877604167e-06, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ImperialGallon", "gal_UK"), scale: 0.00454609, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ImperialGill", "gi_UK"), scale: 0.0001420653125, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ImperialMinim",), scale: 5.9193880208e-08, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ImperialPint", "pt_UK"), scale: 0.00056826125, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ImperialQuart", "qt_UK"), scale: 0.0011365225, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("JohnsonPica",), scale: 0.0042164, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("LightHour",), scale: 1079252848800, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("LightMinute",), scale: 17987547480, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("LightSecond",), scale: 299792458, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("LiquidPint", "liq_pt"), scale: 0.000473176473, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("LiquidQuart", "liq_qt"), scale: 0.000946352946, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("LongHundredweight", "l_cwt"), scale: 50.80234544, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("LongTon", "l_ton"), scale: 1016.0469088, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("NauticalMile", "nmi"), scale: 1852, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("NewDidot",), scale: 0.000375, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("OctalDigit",), scale: 3, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("OunceForce", "ozf"), scale: 0.278013850954, dims: (1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("PS", "pferdestärke"), scale: 735.49875, dims: (2, 1, -3, 0, 0, 0, 0, 0, 0)),
+  (names: ("PiedDuRoi",), scale: 0.324839384971, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("PlanckCharge", "q_P"), scale: 1.87554604e-18, dims: (0, 0, 1, 1, 0, 0, 0, 0, 0)),
+  (names: ("PlanckLength", "l_P"), scale: 1.616255e-35, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("PlanckMass", "m_P"), scale: 2.176e-08, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("PlanckTemperature", "T_P"), scale: 1.416784e32, dims: (0, 0, 0, 0, 1, 0, 0, 0, 0)),
+  (names: ("PlanckTime", "t_P"), scale: 5.391247e-44, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("PlanckUnit", "ℏ_unit"), scale: 1.054571817e-34, dims: (2, 1, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("PoundForce", "lbf"), scale: 4.448221615, dims: (1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("RackUnit", "U", "RU"), scale: 0.04445, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("RadRadioactivity",), scale: 0.01, dims: (2, 0, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("RydbergUnit", "Ry"), scale: 2.179872361e-18, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("ShortTon", "s_ton"), scale: 907.18474, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("SolarLuminosity", "L_☉"), scale: 3.828e26, dims: (2, 1, -3, 0, 0, 0, 0, 0, 0)),
+  (names: ("SolarMass", "M_☉"), scale: 1.98847e30, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("SolarRadius", "R_☉"), scale: 695700000, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("TexPoint", "pt_TeX"), scale: 0.000351459803515, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("TexScaledPoint", "sp_TeX"), scale: 5.362851006e-09, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ThermISO", "thm_ISO"), scale: 105506000, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("ThermUS", "thm_US"), scale: 105480400, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("TonRefrigaration", "TOR"), scale: 3516.852842067, dims: (2, 1, -3, 0, 0, 0, 0, 0, 0)),
+  (names: ("TropicalYear", "a_t"), scale: 31556925.216, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("TroyOunce", "oz_t"), scale: 0.0311034768, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("TroyPound", "lb_t"), scale: 0.3732417216, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("US_foot", "ft_US"), scale: 0.304800609601, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("US_inch", "in_US"), scale: 0.0254000508, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("US_mile", "mi_US"), scale: 1609.347219, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("US_point", "pt_US"), scale: 0.000351366666667, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("US_rod", "rd_US"), scale: 5.029210058, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("abampere", "abA", "Bi", "biot"), scale: 10, dims: (0, 0, 0, 1, 0, 0, 0, 0, 0)),
+  (names: ("abcoulomb", "abC", "aC"), scale: 10, dims: (0, 0, 1, 1, 0, 0, 0, 0, 0)),
+  (names: ("abhenry", "abH"), scale: 1e-09, dims: (2, 1, -2, -2, 0, 0, 0, 0, 0)),
+  (names: ("abohm", "abΩ"), scale: 1e-09, dims: (2, 1, -3, -2, 0, 0, 0, 0, 0)),
+  (names: ("abvolt", "abV"), scale: 1e-08, dims: (2, 1, -3, -1, 0, 0, 0, 0, 0)),
+  (names: ("acre",), scale: 4046.8564224, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("agate",), scale: 0.001940277778, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ampere", "A", "amp"), scale: 1, dims: (0, 0, 0, 1, 0, 0, 0, 0, 0)),
+  (names: ("angstrom", "Å", "ångström"), scale: 1e-10, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("arcminute", "arcmin"), scale: 0.000290888208666, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("arcsecond", "arcsec"), scale: 4.848136811e-06, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("are", "a"), scale: 100, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("atmosphere", "atm"), scale: 101325, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("bar",), scale: 100000, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("barn", "b"), scale: 1e-28, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("barrel", "bbl"), scale: 0.158987295, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("barye", "Ba"), scale: 0.1, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("becquerel", "Bq"), scale: 1, dims: (0, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("bel",), scale: 1.151292546, dims: (0, 0, 0, 0, 0, 0, 0, 0, 1)),
+  (names: ("bit", "shannon", "Sh", "BinaryDigit"), scale: 1, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("bushel", "bu"), scale: 0.03523907, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("byte", "B", "octet", "o"), scale: 8, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("c_unit",), scale: 299792458, dims: (1, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("cal_IT",), scale: 4.1868, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("cal_fifteen",), scale: 4.2, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("cal_mean",), scale: 4.19002, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("calorie", "cal"), scale: 4.184, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("candela", "cd"), scale: 1, dims: (0, 0, 0, 0, 0, 0, 1, 0, 0)),
+  (names: ("carat",), scale: 0.0002, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("celsius", "oC", "°C", "℃", "centigrade"), scale: 1, dims: (0, 0, 0, 0, 1, 0, 0, 0, 0), offset: 273.15),
+  (names: ("cfm",), scale: 0.0004719474432, dims: (3, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("cfs",), scale: 0.028316847, dims: (3, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("chain", "ch"), scale: 20.1168, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("cicero",), scale: 0.004511658125, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("cmil",), scale: 5.06707479097e-10, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("coulomb", "C"), scale: 1, dims: (0, 0, 1, 1, 0, 0, 0, 0, 0)),
+  (names: ("cup",), scale: 0.0002365882365, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("curie", "Ci"), scale: 37000000000, dims: (0, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("dalton", "Da"), scale: 1.66053907e-27, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("daraf",), scale: 1, dims: (2, 1, -4, -2, 0, 0, 0, 0, 0)),
+  (names: ("darcy",), scale: 9.86923267e-13, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("day", "d"), scale: 86400, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("debye", "D"), scale: 3.33564095198152e-30, dims: (1, 0, 1, 1, 0, 0, 0, 0, 0)),
+  (names: ("decare", "da"), scale: 1000, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("decibel", "dB"), scale: 0.115129255, dims: (0, 0, 0, 0, 0, 0, 0, 0, 1)),
+  (names: ("declet",), scale: 10, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("degree", "degrees", "deg", "°"), scale: 0.01745329252, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("dessertspoon",), scale: 1e-05, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("didot", "dd"), scale: 0.000375971510383, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("dram", "dr"), scale: 0.001771845195, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("dyne", "dyn"), scale: 1e-05, dims: (1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("e_unit", "q_A"), scale: 1.602176634e-19, dims: (0, 0, 1, 1, 0, 0, 0, 0, 0)),
+  (names: ("einstein",), scale: 1, dims: (0, 0, 0, 0, 0, 1, 0, 0, 0)),
+  (names: ("electronvolt", "eV"), scale: 1.602176634e-19, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("erg",), scale: 1e-07, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("fahrenheit", "oF", "°F", "℉"), scale: 0.555555555555556, dims: (0, 0, 0, 0, 1, 0, 0, 0, 0), offset: 255.372222222222),
+  (names: ("farad", "F"), scale: 1, dims: (-2, -1, 4, 2, 0, 0, 0, 0, 0)),
+  (names: ("fathom",), scale: 1.8288, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("foe",), scale: 1e44, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("foot", "ft"), scale: 0.3048, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("fortnight",), scale: 1209600, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("furlong", "fur"), scale: 201.168, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("galileo", "Gal"), scale: 0.01, dims: (1, 0, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("gallon", "gal"), scale: 0.003785411784, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("gauss",), scale: 0.0001, dims: (0, 1, -2, -1, 0, 0, 0, 0, 0)),
+  (names: ("gee",), scale: 9.80665, dims: (1, 0, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("gill", "gi"), scale: 0.00011829411825, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("gph",), scale: 1.051503273e-06, dims: (3, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("gpm",), scale: 6.30901964e-05, dims: (3, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("gradian", "gra", "gon"), scale: 0.015707963268, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("grain", "gr"), scale: 6.479891e-05, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("gram", "g"), scale: 0.001, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("gramTNT", "gTNT"), scale: 4184, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("gray", "Gy"), scale: 1, dims: (2, 0, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("hand",), scale: 0.1016, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("hartley", "Hart", "dit", "DecimalDigit"), scale: 3.32192809488736, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("hartree", "Ha", "E_h"), scale: 4.359744722e-18, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("hectare", "ha"), scale: 10000, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("henry", "H"), scale: 1, dims: (2, 1, -2, -2, 0, 0, 0, 0, 0)),
+  (names: ("hertz", "Hz"), scale: 1, dims: (0, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("horsepower", "hp"), scale: 745.699987158, dims: (2, 1, -3, 0, 0, 0, 0, 0, 0)),
+  (names: ("hour", "h", "hr", "hrs"), scale: 3600, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("hundredweight", "cwt", "cental", "centals"), scale: 45.359237, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("inHg",), scale: 3386.388158, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("inWC", "iwg", "inH₂O"), scale: 249.08891, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("inch", "in"), scale: 0.0254, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("joule", "J"), scale: 1, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("katal", "kat"), scale: 1, dims: (0, 0, -1, 0, 0, 1, 0, 0, 0)),
+  (names: ("kayser",), scale: 100, dims: (-1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("kcmil", "MCM"), scale: 5.06707479e-07, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("kelvin", "K"), scale: 1, dims: (0, 0, 0, 0, 1, 0, 0, 0, 0)),
+  (names: ("knot",), scale: 0.514444444444, dims: (1, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("ksi",), scale: 6894757.293, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("l_N", "ƛ_unit"), scale: 3.8615927e-13, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("lambert",), scale: 3183.098862, dims: (-2, 0, 0, 0, 0, 0, 1, 0, 0)),
+  (names: ("lightyear", "ly"), scale: 9.4607304725808e15, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("ligne",), scale: 0.002255829062, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("link", "li"), scale: 0.201168, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("liter", "L", "l", "litre"), scale: 0.001, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("lumen", "lm"), scale: 1, dims: (0, 0, 0, 0, 0, 0, 1, 0, 0)),
+  (names: ("lux", "lx"), scale: 1, dims: (-2, 0, 0, 0, 0, 0, 1, 0, 0)),
+  (names: ("mWC", "mwg", "mH₂O"), scale: 9806.65, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("maxwell", "Mx"), scale: 1e-08, dims: (2, 1, -2, -1, 0, 0, 0, 0, 0)),
+  (names: ("meter", "m", "metre"), scale: 1, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("micron",), scale: 1e-06, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("mile", "mi"), scale: 1609.344, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("minim",), scale: 6.1611519922e-08, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("minute", "min"), scale: 60, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("mmHg",), scale: 133.322368421, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("molar",), scale: 1000, dims: (-3, 0, 0, 0, 0, 1, 0, 0, 0)),
+  (names: ("mole", "mol"), scale: 1, dims: (0, 0, 0, 0, 0, 1, 0, 0, 0)),
+  (names: ("month",), scale: 2629800, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("mpg",), scale: 425143.707430272, dims: (-2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("mph",), scale: 0.44704, dims: (1, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("nat",), scale: 1.44269504088896, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("neper", "Np"), scale: 1, dims: (0, 0, 0, 0, 0, 0, 0, 0, 1)),
+  (names: ("newton", "N"), scale: 1, dims: (1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("nibble", "nybble", "semioctet", "HexDigit", "HexadecimalDigit"), scale: 4, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("nonet",), scale: 9, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("oersted", "Oe"), scale: 79.577471546, dims: (-1, 0, 0, 1, 0, 0, 0, 0, 0)),
+  (names: ("ohm", "Ω"), scale: 1, dims: (2, 1, -3, -2, 0, 0, 0, 0, 0)),
+  (names: ("ounce", "oz"), scale: 0.028349523125, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("parsec", "pc"), scale: 3.08567758149137e16, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("pascal", "Pa"), scale: 1, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("peck", "pk"), scale: 0.00880976754172, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("pennyweight", "pwt"), scale: 0.00155517384, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("pfund",), scale: 0.5, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("phot", "ph"), scale: 10000, dims: (-2, 0, 0, 0, 0, 0, 1, 0, 0)),
+  (names: ("pica",), scale: 0.004233333333, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("point", "pt", "pts", "bp_tex"), scale: 0.000352777777778, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("poise", "P"), scale: 0.1, dims: (-1, 1, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("pond", "gf"), scale: 0.00980665, dims: (1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("pouce",), scale: 0.027069948748, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("pound", "lb"), scale: 0.45359237, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("poundal", "pdl"), scale: 0.138254954376, dims: (1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("psi",), scale: 6894.757293, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("radian", "rad"), scale: 1, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("rankine", "oR", "oRa", "°R", "°Ra"), scale: 0.555555555556, dims: (0, 0, 0, 0, 1, 0, 0, 0, 0)),
+  (names: ("rem",), scale: 0.01, dims: (2, 0, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("rod", "rd"), scale: 5.0292, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("roentgen", "R", "röntgen"), scale: 0.000258, dims: (0, -1, 1, 1, 0, 0, 0, 0, 0)),
+  (names: ("rood",), scale: 1011.7141056, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("rpm",), scale: 0.10471975512, dims: (0, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("rutherford", "Rd"), scale: 1000000, dims: (0, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("second", "s"), scale: 1, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("section",), scale: 2589998.47, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("siemens", "S"), scale: 1, dims: (-2, -1, 3, 2, 0, 0, 0, 0, 0)),
+  (names: ("sievert", "Sv"), scale: 1, dims: (2, 0, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("slug",), scale: 14.593902937, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("statcoulomb", "statC", "franklin", "Fr", "esu"), scale: 3.33564095198e-10, dims: (0, 0, 1, 1, 0, 0, 0, 0, 0)),
+  (names: ("statohm", "statΩ"), scale: 898755179000, dims: (2, 1, -3, -2, 0, 0, 0, 0, 0)),
+  (names: ("statvolt", "statV"), scale: 299.792458, dims: (2, 1, -3, -1, 0, 0, 0, 0, 0)),
+  (names: ("steradian", "sr"), scale: 1, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("stilb", "sb"), scale: 10000, dims: (-2, 0, 0, 0, 0, 0, 1, 0, 0)),
+  (names: ("stokes", "St"), scale: 0.0001, dims: (2, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("stone",), scale: 6.35029318, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("sverdrup",), scale: 1000000, dims: (3, 0, -1, 0, 0, 0, 0, 0, 0)),
+  (names: ("tablespoon",), scale: 1.5e-05, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("teaspoon",), scale: 5e-06, dims: (3, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("tesla", "T"), scale: 1, dims: (0, 1, -2, -1, 0, 0, 0, 0, 0)),
+  (names: ("therm", "thm"), scale: 105505585.262, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("thermie", "th"), scale: 4186800, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("thou", "mil"), scale: 2.54e-05, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("toise",), scale: 1.94903631, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("tonTNT", "tTNT"), scale: 4184000000, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("tonne", "ton"), scale: 1000, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("torr", "Torr"), scale: 133.322368421, dims: (-1, 1, -2, 0, 0, 0, 0, 0, 0)),
+  (names: ("township",), scale: 93239944.932, dims: (2, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("tribble",), scale: 12, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("trit", "TrinaryDigit", "TernaryDigit"), scale: 1.58496250072116, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("turn", "tr", "pla", "rev", "revolution", "cyc", "cycle"), scale: 6.283185307, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("twip",), scale: 1.7638888889e-05, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("volt", "V"), scale: 1, dims: (2, 1, -3, -1, 0, 0, 0, 0, 0)),
+  (names: ("watt", "W"), scale: 1, dims: (2, 1, -3, 0, 0, 0, 0, 0, 0)),
+  (names: ("weber", "Wb"), scale: 1, dims: (2, 1, -2, -1, 0, 0, 0, 0, 0)),
+  (names: ("week",), scale: 604800, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("word",), scale: 16, dims: (0, 0, 0, 0, 0, 0, 0, 1, 0)),
+  (names: ("yard", "yd"), scale: 0.9144, dims: (1, 0, 0, 0, 0, 0, 0, 0, 0)),
+  (names: ("year", "a_j", "yr", "annus"), scale: 31557600, dims: (0, 0, 1, 0, 0, 0, 0, 0, 0)),
+  (names: ("zentner",), scale: 50, dims: (0, 1, 0, 0, 0, 0, 0, 0, 0)),
 )
 
 for definition in qalc-unit-definitions {
@@ -524,83 +569,98 @@ for definition in qalc-unit-definitions {
 // Project-specific compatibility aliases and named composites.
 units.insert("t", units.tonne)
 units.insert("kn", units.knot)
-units.insert("Nm", (scale: 1.0, dims: dim(length: 2, mass: 1, time: -2)))
+units.insert("Nm", (scale: 1.0, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)))
 units.insert("Ncm", (scale: 0.01, dims: units.Nm.dims))
 units.insert("Nmm", (scale: 0.001, dims: units.Nm.dims))
-units.insert("Wh", (scale: 3600.0, dims: dim(length: 2, mass: 1, time: -2)))
+units.insert("Wh", (scale: 3600.0, dims: (2, 1, -2, 0, 0, 0, 0, 0, 0)))
 for name in ("degree", "degrees", "deg", "°") {
-  units.insert(name, (scale: calc.pi / 180, dims: dim()))
+  units.insert(name, (scale: calc.pi / 180, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)))
 }
 for name in ("arcminute", "arcmin") {
-  units.insert(name, (scale: calc.pi / 10800, dims: dim()))
+  units.insert(name, (scale: calc.pi / 10800, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)))
 }
 for name in ("arcsecond", "arcsec") {
-  units.insert(name, (scale: calc.pi / 648000, dims: dim()))
+  units.insert(name, (scale: calc.pi / 648000, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)))
 }
 for name in ("gradian", "gra", "gon") {
-  units.insert(name, (scale: calc.pi / 200, dims: dim()))
+  units.insert(name, (scale: calc.pi / 200, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)))
 }
 for name in ("turn", "tr", "pla", "rev", "revolution", "cyc", "cycle") {
-  units.insert(name, (scale: 2 * calc.pi, dims: dim()))
+  units.insert(name, (scale: 2 * calc.pi, dims: (0, 0, 0, 0, 0, 0, 0, 0, 0)))
 }
-units.insert("rpm", (scale: 2 * calc.pi / 60, dims: dim(time: -1)))
+units.insert("rpm", (scale: 2 * calc.pi / 60, dims: (0, 0, -1, 0, 0, 0, 0, 0, 0)))
 // Not representable as linear or affine units: dBW, dBm
 
 
-let prefixes = (
-  ("Q", 1e30), ("R", 1e27),
-  ("da", 1e1),
-  ("Y", 1e24), ("Z", 1e21), ("E", 1e18), ("P", 1e15),
-  ("T", 1e12), ("G", 1e9), ("M", 1e6), ("k", 1e3), ("h", 1e2),
-  ("d", 1e-1), ("c", 1e-2), ("m", 1e-3),
-  ("µ", 1e-6), ("μ", 1e-6), ("u", 1e-6),
-  ("n", 1e-9), ("p", 1e-12), ("f", 1e-15), ("a", 1e-18),
-  ("z", 1e-21), ("y", 1e-24),
-  ("r", 1e-27), ("q", 1e-30),
+let si-prefix-factors = (
+  "Q": 1e30, "R": 1e27,
+  "Y": 1e24, "Z": 1e21, "E": 1e18, "P": 1e15,
+  "T": 1e12, "G": 1e9, "M": 1e6, "k": 1e3, "h": 1e2,
+  "d": 1e-1, "c": 1e-2, "m": 1e-3,
+  "µ": 1e-6, "μ": 1e-6, "u": 1e-6,
+  "n": 1e-9, "p": 1e-12, "f": 1e-15, "a": 1e-18,
+  "z": 1e-21, "y": 1e-24,
+  "r": 1e-27, "q": 1e-30,
 )
 
-let binary-prefixes = (
-  ("Qi", calc.pow(1024.0, 10)), ("Ri", calc.pow(1024.0, 9)),
-  ("Yi", calc.pow(1024.0, 8)), ("Zi", calc.pow(1024.0, 7)),
-  ("Ei", calc.pow(1024.0, 6)), ("Pi", calc.pow(1024.0, 5)),
-  ("Ti", calc.pow(1024.0, 4)), ("Gi", calc.pow(1024.0, 3)),
-  ("Mi", calc.pow(1024.0, 2)), ("Ki", 1024.0),
+let binary-prefix-factors = (
+  "Qi": calc.pow(1024.0, 10), "Ri": calc.pow(1024.0, 9),
+  "Yi": calc.pow(1024.0, 8), "Zi": calc.pow(1024.0, 7),
+  "Ei": calc.pow(1024.0, 6), "Pi": calc.pow(1024.0, 5),
+  "Ti": calc.pow(1024.0, 4), "Gi": calc.pow(1024.0, 3),
+  "Mi": calc.pow(1024.0, 2), "Ki": 1024.0,
 )
 
-let prefixable = (
-  "m", "g", "s", "A", "K", "mol", "cd", "rad", "sr", "Hz", "N", "Nm",
-  "Pa", "J", "W", "C", "V", "F", "ohm", "S", "Wb", "T", "H",
-  "lm", "lx", "Bq", "Gy", "Sv", "kat", "L", "l", "Wh", "eV", "Ω",
-  "bit", "B", "byte", "bar", "cal", "Da", "barn", "Ci", "rad",
-)
-
-let binary-prefixable = ("bit", "B", "byte", "o", "octet")
-
-// Resolve the finite prefix catalog once, preserving the first matching prefix.
-let prefixed-units = {
-  let resolved = (:)
-  for (prefix, factor) in prefixes {
-    for base in prefixable {
-      let unit = units.at(base)
-      let name = prefix + base
-      if name not in resolved and unit.at("offset", default: 0.0) == 0.0 {
-        resolved.insert(name, (scale: factor * unit.scale, dims: unit.dims, offset: 0.0))
-      }
+let prefixable-units = {
+  let map = (:)
+  for base in (
+    "m", "g", "s", "A", "K", "mol", "cd", "rad", "sr", "Hz", "N", "Nm",
+    "Pa", "J", "W", "C", "V", "F", "ohm", "S", "Wb", "T", "H",
+    "lm", "lx", "Bq", "Gy", "Sv", "kat", "L", "l", "Wh", "eV", "Ω",
+    "bit", "B", "byte", "bar", "cal", "Da", "barn", "Ci",
+  ) {
+    let unit = units.at(base)
+    if unit.at("offset", default: 0.0) == 0.0 {
+      map.insert(base, unit)
     }
   }
-  for (prefix, factor) in binary-prefixes {
-    for base in binary-prefixable {
-      let unit = units.at(base)
-      let name = prefix + base
-      if name not in resolved {
-        resolved.insert(name, (scale: factor * unit.scale, dims: unit.dims, offset: 0.0))
-      }
-    }
-  }
-  resolved
+  map
 }
 
-let resolve-unit(name) = units.at(name, default: prefixed-units.at(name, default: none))
+let binary-prefixable-units = (
+  bit: units.bit,
+  B: units.B,
+  byte: units.byte,
+  o: units.o,
+  octet: units.octet,
+)
+
+// Resolve catalog units in O(1), computing prefixed units on demand so
+// importing math-once does not build a 1,100-entry prefix table upfront.
+let resolve-unit(name) = {
+  let direct = units.at(name, default: none)
+  if direct != none { return direct }
+  if name.len() < 2 or "_" in name { return none }
+  if name.starts-with("da") {
+    let unit = prefixable-units.at(name.slice(2), default: none)
+    if unit != none { return (scale: 1e1 * unit.scale, dims: unit.dims, offset: 0.0) }
+  }
+  let head = name.first()
+  let rest = name.slice(head.len())
+  if rest.len() >= 2 and rest.starts-with("i") {
+    let factor = binary-prefix-factors.at(head + "i", default: none)
+    if factor != none {
+      let unit = binary-prefixable-units.at(rest.slice(1), default: none)
+      if unit != none { return (scale: factor * unit.scale, dims: unit.dims, offset: 0.0) }
+    }
+  }
+  let factor = si-prefix-factors.at(head, default: none)
+  if factor != none {
+    let unit = prefixable-units.at(rest, default: none)
+    if unit != none { return (scale: factor * unit.scale, dims: unit.dims, offset: 0.0) }
+  }
+  none
+}
 
 let resolve-unit-with-aliases(name, aliases: (:)) = {
   if name in aliases { resolve-unit(aliases.at(name)) } else { resolve-unit(name) }
@@ -628,23 +688,57 @@ let calculation-fail(message, soft: false) = if soft {
 let is-finite-number(value) = not (float.is-nan(float(value)) or float.is-infinite(float(value)))
 let overflow-message = "the result is too large to calculate"
 
-let dims-add(a, b, factor: 1) = {
-  let result = zero-dim
-  for (name, value) in a {
-    result.insert(name, value + factor * b.at(name))
-  }
-  result
+let dims-add(a, b, factor: 1) = if b == zero-dim {
+  a
+} else if a == zero-dim and factor == 1 {
+  b
+} else if factor == 1 {
+  (
+    a.at(0) + b.at(0),
+    a.at(1) + b.at(1),
+    a.at(2) + b.at(2),
+    a.at(3) + b.at(3),
+    a.at(4) + b.at(4),
+    a.at(5) + b.at(5),
+    a.at(6) + b.at(6),
+    a.at(7) + b.at(7),
+    a.at(8) + b.at(8),
+  )
+} else {
+  (
+    a.at(0) + factor * b.at(0),
+    a.at(1) + factor * b.at(1),
+    a.at(2) + factor * b.at(2),
+    a.at(3) + factor * b.at(3),
+    a.at(4) + factor * b.at(4),
+    a.at(5) + factor * b.at(5),
+    a.at(6) + factor * b.at(6),
+    a.at(7) + factor * b.at(7),
+    a.at(8) + factor * b.at(8),
+  )
 }
 
-let dims-scale(a, factor) = {
-  let result = zero-dim
-  for (name, value) in a {
-    result.insert(name, value * factor)
-  }
-  result
+let dims-scale(a, factor) = if a == zero-dim or factor == 0 {
+  zero-dim
+} else if factor == 1 {
+  a
+} else {
+  (
+    a.at(0) * factor,
+    a.at(1) * factor,
+    a.at(2) * factor,
+    a.at(3) * factor,
+    a.at(4) * factor,
+    a.at(5) * factor,
+    a.at(6) * factor,
+    a.at(7) * factor,
+    a.at(8) * factor,
+  )
 }
 
-let opaque-add(a, b, factor: 1) = {
+let opaque-add(a, b, factor: 1) = if b.len() == 0 {
+  a
+} else {
   let result = a
   for (name, value) in b {
     let exponent = result.at(name, default: 0) + factor * value
@@ -653,7 +747,9 @@ let opaque-add(a, b, factor: 1) = {
   result
 }
 
-let opaque-scale(a, factor) = {
+let opaque-scale(a, factor) = if a.len() == 0 {
+  a
+} else {
   let result = (:)
   for (name, value) in a {
     let exponent = value * factor
@@ -664,81 +760,76 @@ let opaque-scale(a, factor) = {
 
 let is-dimensionless(q) = q.dims == zero-dim and q.opaque.len() == 0
 
-let dimensions-name(dims) = {
-  let known = (
-    (dim(length: 1), "length"),
-    (dim(mass: 1), "mass"),
-    (dim(time: 1), "time"),
-    (dim(length: 1, time: -1), "speed"),
-    (dim(length: 1, time: -2), "acceleration"),
-    (dim(length: 2), "area"),
-    (dim(length: 3), "volume"),
-    (dim(length: -1), "inverse length"),
-    (dim(time: -1), "inverse time"),
-    (dim(length: 1, mass: 1, time: -2), "force"),
-    (dim(length: -1, mass: 1, time: -2), "pressure"),
-    (dim(length: 2, mass: 1, time: -2), "energy"),
-    (dim(length: 2, mass: 1, time: -3), "power"),
-    (dim(information: 1), "information"),
-    (dim(logratio: 1), "logarithmic ratio"),
-  )
-  for (candidate, name) in known {
-    if dims == candidate { return name }
-  }
-  "incompatible dimensions"
+let dimensions-name-map = {
+  let map = (:)
+  for (d, name) in (
+    ((1, 0, 0, 0, 0, 0, 0, 0, 0), "length"),
+    ((0, 1, 0, 0, 0, 0, 0, 0, 0), "mass"),
+    ((0, 0, 1, 0, 0, 0, 0, 0, 0), "time"),
+    ((1, 0, -1, 0, 0, 0, 0, 0, 0), "speed"),
+    ((1, 0, -2, 0, 0, 0, 0, 0, 0), "acceleration"),
+    ((2, 0, 0, 0, 0, 0, 0, 0, 0), "area"),
+    ((3, 0, 0, 0, 0, 0, 0, 0, 0), "volume"),
+    ((-1, 0, 0, 0, 0, 0, 0, 0, 0), "inverse length"),
+    ((0, 0, -1, 0, 0, 0, 0, 0, 0), "inverse time"),
+    ((1, 1, -2, 0, 0, 0, 0, 0, 0), "force"),
+    ((-1, 1, -2, 0, 0, 0, 0, 0, 0), "pressure"),
+    ((2, 1, -2, 0, 0, 0, 0, 0, 0), "energy"),
+    ((2, 1, -3, 0, 0, 0, 0, 0, 0), "power"),
+    ((0, 0, 0, 0, 0, 0, 0, 1, 0), "information"),
+    ((0, 0, 0, 0, 0, 0, 0, 0, 1), "logarithmic ratio"),
+  ) { map.insert(dim-key(d), name) }
+  map
 }
 
-let canonical-unit(dims) = {
-  let known = (
-    (dim(length: 1), "m"),
-    (dim(mass: 1), "kg"),
-    (dim(time: 1), "s"),
-    (dim(length: 1, time: -1), "m/s"),
-    (dim(length: 1, time: -2), "m/s^2"),
-    (dim(length: 2), "m^2"),
-    (dim(length: 3), "m^3"),
-    (dim(length: 1, mass: 1, time: -2), "N"),
-    (dim(length: -1, mass: 1, time: -2), "Pa"),
-    (dim(length: 2, mass: 1, time: -2), "J"),
-    (dim(length: -2, mass: -1, time: 2), "1/J"),
-    (dim(length: 2, mass: 1, time: -3), "W"),
-    (dim(time: 1, current: 1), "C"),
-    (dim(length: 2, mass: 1, time: -3, current: -1), "V"),
-    (dim(length: -2, mass: -1, time: 4, current: 2), "F"),
-    (dim(length: 2, mass: 1, time: -3, current: -2), "Ω"),
-    (dim(length: -2, mass: -1, time: 3, current: 2), "S"),
-    (dim(length: 2, mass: 1, time: -2, current: -1), "Wb"),
-    (dim(mass: 1, time: -2, current: -1), "T"),
-    (dim(length: 2, mass: 1, time: -2, current: -2), "H"),
-    (dim(length: -2, luminosity: 1), "lx"),
-    (dim(time: -1, amount: 1), "kat"),
-    (dim(current: 1), "A"),
-    (dim(temperature: 1), "K"),
-    (dim(amount: 1), "mol"),
-    (dim(luminosity: 1), "cd"),
-    (dim(information: 1), "bit"),
-    (dim(logratio: 1), "Np"),
-  )
-  for (candidate, symbol) in known {
-    if dims == candidate { return symbol }
-  }
+let dimensions-name(dims) = dimensions-name-map.at(dim-key(dims), default: "incompatible dimensions")
 
-  let symbols = (
-    length: "m",
-    mass: "kg",
-    time: "s",
-    current: "A",
-    temperature: "K",
-    amount: "mol",
-    luminosity: "cd",
-    information: "bit",
-    logratio: "Np",
-  )
+let canonical-unit-map = {
+  let map = (:)
+  for (d, symbol) in (
+    ((1, 0, 0, 0, 0, 0, 0, 0, 0), "m"),
+    ((0, 1, 0, 0, 0, 0, 0, 0, 0), "kg"),
+    ((0, 0, 1, 0, 0, 0, 0, 0, 0), "s"),
+    ((1, 0, -1, 0, 0, 0, 0, 0, 0), "m/s"),
+    ((1, 0, -2, 0, 0, 0, 0, 0, 0), "m/s^2"),
+    ((2, 0, 0, 0, 0, 0, 0, 0, 0), "m^2"),
+    ((3, 0, 0, 0, 0, 0, 0, 0, 0), "m^3"),
+    ((1, 1, -2, 0, 0, 0, 0, 0, 0), "N"),
+    ((-1, 1, -2, 0, 0, 0, 0, 0, 0), "Pa"),
+    ((2, 1, -2, 0, 0, 0, 0, 0, 0), "J"),
+    ((-2, -1, 2, 0, 0, 0, 0, 0, 0), "1/J"),
+    ((2, 1, -3, 0, 0, 0, 0, 0, 0), "W"),
+    ((0, 0, 1, 1, 0, 0, 0, 0, 0), "C"),
+    ((2, 1, -3, -1, 0, 0, 0, 0, 0), "V"),
+    ((-2, -1, 4, 2, 0, 0, 0, 0, 0), "F"),
+    ((2, 1, -3, -2, 0, 0, 0, 0, 0), "Ω"),
+    ((-2, -1, 3, 2, 0, 0, 0, 0, 0), "S"),
+    ((2, 1, -2, -1, 0, 0, 0, 0, 0), "Wb"),
+    ((0, 1, -2, -1, 0, 0, 0, 0, 0), "T"),
+    ((2, 1, -2, -2, 0, 0, 0, 0, 0), "H"),
+    ((-2, 0, 0, 0, 0, 0, 1, 0, 0), "lx"),
+    ((0, 0, -1, 0, 0, 1, 0, 0, 0), "kat"),
+    ((0, 0, 0, 1, 0, 0, 0, 0, 0), "A"),
+    ((0, 0, 0, 0, 1, 0, 0, 0, 0), "K"),
+    ((0, 0, 0, 0, 0, 1, 0, 0, 0), "mol"),
+    ((0, 0, 0, 0, 0, 0, 1, 0, 0), "cd"),
+    ((0, 0, 0, 0, 0, 0, 0, 1, 0), "bit"),
+    ((0, 0, 0, 0, 0, 0, 0, 0, 1), "Np"),
+  ) { map.insert(dim-key(d), symbol) }
+  map
+}
+
+let canonical-dim-symbols = ("m", "kg", "s", "A", "K", "mol", "cd", "bit", "Np")
+
+let canonical-unit(dims) = {
+  let known = canonical-unit-map.at(dim-key(dims), default: none)
+  if known != none { return known }
+
   let numerator = ()
   let denominator = ()
-  for (name, exponent) in dims {
+  for (index, exponent) in dims.enumerate() {
     if exponent != 0 {
-      let symbol = symbols.at(name)
+      let symbol = canonical-dim-symbols.at(index)
       let magnitude = calc.abs(exponent)
       let part = symbol + if magnitude == 1 { "" } else { "^" + str(magnitude) }
       if exponent > 0 { numerator.push(part) } else { denominator.push(part) }
@@ -748,20 +839,18 @@ let canonical-unit(dims) = {
   numerator.join(" ") + if denominator.len() == 0 { "" } else { "/" + denominator.join(" ") }
 }
 
-let ambiguous-unit(dims) = {
-  let known = (
-    (dim(time: -1), ("Hz", "Bq", "1/s")),
-    (dim(length: 2, time: -2), ("Gy", "Sv", "m^2/s^2")),
-    (dim(length: 2, mass: 1, time: -2), ("J", "Nm", "kg*m^2/s^2")),
-    (dim(luminosity: 1), ("cd", "lm")),
-  )
-  for (candidate, choices) in known {
-    if dims == candidate {
-      return choices
-    }
-  }
-  none
+let ambiguous-unit-map = {
+  let map = (:)
+  for (d, choices) in (
+    ((0, 0, -1, 0, 0, 0, 0, 0, 0), ("Hz", "Bq", "1/s")),
+    ((2, 0, -2, 0, 0, 0, 0, 0, 0), ("Gy", "Sv", "m^2/s^2")),
+    ((2, 1, -2, 0, 0, 0, 0, 0, 0), ("J", "Nm", "kg*m^2/s^2")),
+    ((0, 0, 0, 0, 0, 0, 1, 0, 0), ("cd", "lm")),
+  ) { map.insert(dim-key(d), choices) }
+  map
 }
+
+let ambiguous-unit(dims) = ambiguous-unit-map.at(dim-key(dims), default: none)
 
 let ambiguous-unit-message(ambiguity) = {
   let choices = ambiguity.map(choice => "`$" + choice + "$`")
@@ -815,15 +904,19 @@ let engineering-length-units = (
   ("ym", 1e-24),
 )
 
+let si-length-spellings = (
+  Ym: true, Zm: true, Em: true, Pm: true, Tm: true, Gm: true, Mm: true,
+  km: true, hm: true, dam: true, m: true, dm: true, cm: true, mm: true,
+  "µm": true, "μm": true, um: true, nm: true, pm: true, fm: true, am: true,
+  zm: true, ym: true,
+)
+
 let auto-length-unit(si-value, current-unit) = {
-  let si-spellings = engineering-length-units.map(pair => pair.first()) + (
-    "cm", "dm", "dam", "hm", "um", "μm",
-  )
-  if current-unit not in si-spellings or si-value == 0 { return current-unit }
+  if si-value == 0 { return current-unit }
   let magnitude = calc.abs(si-value)
   // Automatically improve microscopic SI lengths without rewriting ordinary
   // metre-scale results that existing documents deliberately express in m.
-  if magnitude >= 1 { return current-unit }
+  if magnitude >= 1 or current-unit not in si-length-spellings { return current-unit }
   for (unit, scale) in engineering-length-units {
     if magnitude >= scale and magnitude < scale * 1000 {
       return unit
@@ -851,7 +944,7 @@ let scientific-size-expression(size, notation: none) = {
 }
 
 let sized-output-unit(dims, size, opaque: (:), notation: none) = {
-  if opaque.len() == 0 and dims == dim(length: 1) {
+  if opaque.len() == 0 and dims == dim-length-1 {
     for (unit, scale) in engineering-length-units {
       if calc.abs(scale - size) <= calc.max(calc.abs(scale), calc.abs(size)) * 1e-12 { return unit }
     }
@@ -897,2193 +990,33 @@ let source-string(source) = if type(source) == str {
 // BEGIN GENERATED TYPST SYMBOL CATALOG
 // Generated from codex 0.2.0's sym.txt for Typst 0.14.2.
 // 1100 canonical named paths; regenerate with tools/generate-symbol-catalog.py.
-let typst-symbol-catalog = (
-  "wj": "⁠",
-  "zwj": "‍",
-  "zwnj": "‌",
-  "zws": "​",
-  "lrm": "‎",
-  "rlm": "‏",
-  "space": " ",
-  "space.nobreak": " ",
-  "space.nobreak.narrow": " ",
-  "space.en": " ",
-  "space.quad": " ",
-  "space.third": " ",
-  "space.quarter": " ",
-  "space.sixth": " ",
-  "space.med": " ",
-  "space.fig": " ",
-  "space.punct": " ",
-  "space.thin": " ",
-  "space.hair": " ",
-  "paren.l": "(",
-  "paren.l.flat": "⟮",
-  "paren.l.closed": "⦇",
-  "paren.l.stroked": "⦅",
-  "paren.r": ")",
-  "paren.r.flat": "⟯",
-  "paren.r.closed": "⦈",
-  "paren.r.stroked": "⦆",
-  "paren.t": "⏜",
-  "paren.b": "⏝",
-  "brace.l": "{",
-  "brace.l.stroked": "⦃",
-  "brace.r": "}",
-  "brace.r.stroked": "⦄",
-  "brace.t": "⏞",
-  "brace.b": "⏟",
-  "bracket.l": "[",
-  "bracket.l.tick.t": "⦍",
-  "bracket.l.tick.b": "⦏",
-  "bracket.l.stroked": "⟦",
-  "bracket.r": "]",
-  "bracket.r.tick.t": "⦐",
-  "bracket.r.tick.b": "⦎",
-  "bracket.r.stroked": "⟧",
-  "bracket.t": "⎴",
-  "bracket.b": "⎵",
-  "shell.l": "❲",
-  "shell.l.stroked": "⟬",
-  "shell.l.filled": "⦗",
-  "shell.r": "❳",
-  "shell.r.stroked": "⟭",
-  "shell.r.filled": "⦘",
-  "shell.t": "⏠",
-  "shell.b": "⏡",
-  "bag.l": "⟅",
-  "bag.r": "⟆",
-  "mustache.l": "⎰",
-  "mustache.r": "⎱",
-  "bar.v": "|",
-  "bar.v.double": "‖",
-  "bar.v.triple": "⦀",
-  "bar.v.broken": "¦",
-  "bar.v.o": "⦶",
-  "bar.h": "―",
-  "fence.l": "⧘",
-  "fence.l.double": "⧚",
-  "fence.r": "⧙",
-  "fence.r.double": "⧛",
-  "fence.dotted": "⦙",
-  "chevron.l": "⟨",
-  "chevron.l.curly": "⧼",
-  "chevron.l.dot": "⦑",
-  "chevron.l.closed": "⦉",
-  "chevron.l.double": "⟪",
-  "chevron.r": "⟩",
-  "chevron.r.curly": "⧽",
-  "chevron.r.dot": "⦒",
-  "chevron.r.closed": "⦊",
-  "chevron.r.double": "⟫",
-  "ceil.l": "⌈",
-  "ceil.r": "⌉",
-  "floor.l": "⌊",
-  "floor.r": "⌋",
-  "corner.l.t": "⌜",
-  "corner.l.b": "⌞",
-  "corner.r.t": "⌝",
-  "corner.r.b": "⌟",
-  "amp": "&",
-  "amp.inv": "⅋",
-  "ast.op": "∗",
-  "ast.op.o": "⊛",
-  "ast.basic": "*︎",
-  "ast.low": "⁎",
-  "ast.double": "⁑",
-  "ast.triple": "⁂",
-  "ast.square": "⧆",
-  "at": "@",
-  "backslash": "\\",
-  "backslash.o": "⦸",
-  "backslash.not": "⧷",
-  "co": "℅",
-  "colon": ":",
-  "colon.currency": "₡",
-  "colon.double": "∷",
-  "colon.tri": "⁝",
-  "colon.tri.op": "⫶",
-  "colon.eq": "≔",
-  "colon.double.eq": "⩴",
-  "comma": ",",
-  "comma.inv": "⸲",
-  "comma.rev": "⹁",
-  "dagger": "†",
-  "dagger.double": "‡",
-  "dagger.triple": "⹋",
-  "dagger.l": "⸶",
-  "dagger.r": "⸷",
-  "dagger.inv": "⸸",
-  "dash.en": "–",
-  "dash.em": "—",
-  "dash.em.two": "⸺",
-  "dash.em.three": "⸻",
-  "dash.fig": "‒",
-  "dash.colon": "∹",
-  "dash.o": "⊝",
-  "dash.wave": "〜",
-  "dash.wave.double": "〰︎",
-  "dot.op": "⋅",
-  "dot.basic": ".",
-  "dot.c": "·",
-  "dot.o": "⊙",
-  "dot.o.big": "⨀",
-  "dot.square": "⊡",
-  "dot.double": "¨",
-  "dot.triple": "⃛",
-  "dot.quad": "⃜",
-  "excl": "!",
-  "excl.double": "‼︎",
-  "excl.inv": "¡",
-  "excl.quest": "⁉︎",
-  "quest": "?",
-  "quest.double": "⁇",
-  "quest.excl": "⁈",
-  "quest.inv": "¿",
-  "interrobang": "‽",
-  "interrobang.inv": "⸘",
-  "hash": "#︎",
-  "hyph": "‐",
-  "hyph.minus": "-",
-  "hyph.nobreak": "‑",
-  "hyph.point": "‧",
-  "hyph.soft": "­",
-  "numero": "№",
-  "percent": "%",
-  "permille": "‰",
-  "permyriad": "‱",
-  "pilcrow": "¶",
-  "pilcrow.rev": "⁋",
-  "section": "§",
-  "semi": ";",
-  "semi.inv": "⸵",
-  "semi.rev": "⁏",
-  "slash": "/",
-  "slash.o": "⊘",
-  "slash.double": "⫽",
-  "slash.triple": "⫻",
-  "slash.big": "⧸",
-  "dots.h.c": "⋯",
-  "dots.h": "…",
-  "dots.v": "⋮",
-  "dots.down": "⋱",
-  "dots.up": "⋰",
-  "tilde.op": "∼",
-  "tilde.basic": "~",
-  "tilde.dot": "⩪",
-  "tilde.eq": "≃",
-  "tilde.eq.not": "≄",
-  "tilde.eq.rev": "⋍",
-  "tilde.equiv": "≅",
-  "tilde.equiv.not": "≇",
-  "tilde.nequiv": "≆",
-  "tilde.not": "≁",
-  "tilde.rev": "∽",
-  "tilde.rev.equiv": "≌",
-  "tilde.triple": "≋",
-  "acute": "´",
-  "acute.double": "˝",
-  "breve": "˘",
-  "caret": "‸",
-  "caron": "ˇ",
-  "hat": "^",
-  "diaer": "¨",
-  "grave": "`",
-  "macron": "¯",
-  "quote.double": "\"",
-  "quote.single": "'",
-  "quote.l.double": "“",
-  "quote.l.single": "‘",
-  "quote.r.double": "”",
-  "quote.r.single": "’",
-  "quote.chevron.l.double": "«",
-  "quote.chevron.l.single": "‹",
-  "quote.chevron.r.double": "»",
-  "quote.chevron.r.single": "›",
-  "quote.high.double": "‟",
-  "quote.high.single": "‛",
-  "quote.low.double": "„",
-  "quote.low.single": "‚",
-  "prime": "′",
-  "prime.rev": "‵",
-  "prime.double": "″",
-  "prime.double.rev": "‶",
-  "prime.triple": "‴",
-  "prime.triple.rev": "‷",
-  "prime.quad": "⁗",
-  "plus": "+",
-  "plus.o": "⊕",
-  "plus.o.l": "⨭",
-  "plus.o.r": "⨮",
-  "plus.o.arrow": "⟴",
-  "plus.o.big": "⨁",
-  "plus.dot": "∔",
-  "plus.double": "⧺",
-  "plus.minus": "±",
-  "plus.square": "⊞",
-  "plus.triangle": "⨹",
-  "plus.triple": "⧻",
-  "minus": "−",
-  "minus.o": "⊖",
-  "minus.dot": "∸",
-  "minus.plus": "∓",
-  "minus.square": "⊟",
-  "minus.tilde": "≂",
-  "minus.triangle": "⨺",
-  "div": "÷",
-  "div.o": "⨸",
-  "div.slanted.o": "⦼",
-  "times": "×",
-  "times.big": "⨉",
-  "times.o": "⊗",
-  "times.o.l": "⨴",
-  "times.o.r": "⨵",
-  "times.o.hat": "⨶",
-  "times.o.big": "⨂",
-  "times.div": "⋇",
-  "times.three.l": "⋋",
-  "times.three.r": "⋌",
-  "times.l": "⋉",
-  "times.r": "⋊",
-  "times.square": "⊠",
-  "times.triangle": "⨻",
-  "ratio": "∶",
-  "eq": "=",
-  "eq.star": "≛",
-  "eq.o": "⊜",
-  "eq.colon": "≕",
-  "eq.dots": "≑",
-  "eq.dots.down": "≒",
-  "eq.dots.up": "≓",
-  "eq.def": "≝",
-  "eq.delta": "≜",
-  "eq.equi": "≚",
-  "eq.est": "≙",
-  "eq.gt": "⋝",
-  "eq.lt": "⋜",
-  "eq.m": "≞",
-  "eq.not": "≠",
-  "eq.prec": "⋞",
-  "eq.quest": "≟",
-  "eq.succ": "⋟",
-  "eq.triple": "≡",
-  "eq.triple.not": "≢",
-  "eq.quad": "≣",
-  "gt": ">",
-  "gt.o": "⧁",
-  "gt.dot": "⋗",
-  "gt.approx": "⪆",
-  "gt.double": "≫",
-  "gt.eq": "≥",
-  "gt.eq.slant": "⩾",
-  "gt.eq.lt": "⋛",
-  "gt.eq.not": "≱",
-  "gt.equiv": "≧",
-  "gt.lt": "≷",
-  "gt.lt.not": "≹",
-  "gt.neq": "⪈",
-  "gt.napprox": "⪊",
-  "gt.nequiv": "≩",
-  "gt.not": "≯",
-  "gt.ntilde": "⋧",
-  "gt.tilde": "≳",
-  "gt.tilde.not": "≵",
-  "gt.tri": "⊳",
-  "gt.tri.eq": "⊵",
-  "gt.tri.eq.not": "⋭",
-  "gt.tri.not": "⋫",
-  "gt.triple": "⋙",
-  "gt.triple.nested": "⫸",
-  "lt": "<",
-  "lt.o": "⧀",
-  "lt.dot": "⋖",
-  "lt.approx": "⪅",
-  "lt.double": "≪",
-  "lt.eq": "≤",
-  "lt.eq.slant": "⩽",
-  "lt.eq.gt": "⋚",
-  "lt.eq.not": "≰",
-  "lt.equiv": "≦",
-  "lt.gt": "≶",
-  "lt.gt.not": "≸",
-  "lt.neq": "⪇",
-  "lt.napprox": "⪉",
-  "lt.nequiv": "≨",
-  "lt.not": "≮",
-  "lt.ntilde": "⋦",
-  "lt.tilde": "≲",
-  "lt.tilde.not": "≴",
-  "lt.tri": "⊲",
-  "lt.tri.eq": "⊴",
-  "lt.tri.eq.not": "⋬",
-  "lt.tri.not": "⋪",
-  "lt.triple": "⋘",
-  "lt.triple.nested": "⫷",
-  "approx": "≈",
-  "approx.eq": "≊",
-  "approx.not": "≉",
-  "prec": "≺",
-  "prec.approx": "⪷",
-  "prec.curly.eq": "≼",
-  "prec.curly.eq.not": "⋠",
-  "prec.double": "⪻",
-  "prec.eq": "⪯",
-  "prec.equiv": "⪳",
-  "prec.napprox": "⪹",
-  "prec.neq": "⪱",
-  "prec.nequiv": "⪵",
-  "prec.not": "⊀",
-  "prec.ntilde": "⋨",
-  "prec.tilde": "≾",
-  "succ": "≻",
-  "succ.approx": "⪸",
-  "succ.curly.eq": "≽",
-  "succ.curly.eq.not": "⋡",
-  "succ.double": "⪼",
-  "succ.eq": "⪰",
-  "succ.equiv": "⪴",
-  "succ.napprox": "⪺",
-  "succ.neq": "⪲",
-  "succ.nequiv": "⪶",
-  "succ.not": "⊁",
-  "succ.ntilde": "⋩",
-  "succ.tilde": "≿",
-  "equiv": "≡",
-  "equiv.not": "≢",
-  "smt": "⪪",
-  "smt.eq": "⪬",
-  "lat": "⪫",
-  "lat.eq": "⪭",
-  "prop": "∝",
-  "original": "⊶",
-  "image": "⊷",
-  "asymp": "≍",
-  "asymp.not": "≭",
-  "emptyset": "∅",
-  "emptyset.arrow.r": "⦳",
-  "emptyset.arrow.l": "⦴",
-  "emptyset.bar": "⦱",
-  "emptyset.circle": "⦲",
-  "emptyset.rev": "⦰",
-  "nothing": "∅",
-  "nothing.arrow.r": "⦳",
-  "nothing.arrow.l": "⦴",
-  "nothing.bar": "⦱",
-  "nothing.circle": "⦲",
-  "nothing.rev": "⦰",
-  "without": "∖",
-  "complement": "∁",
-  "in": "∈",
-  "in.not": "∉",
-  "in.rev": "∋",
-  "in.rev.not": "∌",
-  "in.rev.small": "∍",
-  "in.small": "∊",
-  "subset": "⊂",
-  "subset.dot": "⪽",
-  "subset.double": "⋐",
-  "subset.eq": "⊆",
-  "subset.eq.not": "⊈",
-  "subset.eq.sq": "⊑",
-  "subset.eq.sq.not": "⋢",
-  "subset.neq": "⊊",
-  "subset.not": "⊄",
-  "subset.sq": "⊏",
-  "subset.sq.neq": "⋤",
-  "supset": "⊃",
-  "supset.dot": "⪾",
-  "supset.double": "⋑",
-  "supset.eq": "⊇",
-  "supset.eq.not": "⊉",
-  "supset.eq.sq": "⊒",
-  "supset.eq.sq.not": "⋣",
-  "supset.neq": "⊋",
-  "supset.not": "⊅",
-  "supset.sq": "⊐",
-  "supset.sq.neq": "⋥",
-  "union": "∪",
-  "union.arrow": "⊌",
-  "union.big": "⋃",
-  "union.dot": "⊍",
-  "union.dot.big": "⨃",
-  "union.double": "⋓",
-  "union.minus": "⩁",
-  "union.or": "⩅",
-  "union.plus": "⊎",
-  "union.plus.big": "⨄",
-  "union.sq": "⊔",
-  "union.sq.big": "⨆",
-  "union.sq.double": "⩏",
-  "inter": "∩",
-  "inter.and": "⩄",
-  "inter.big": "⋂",
-  "inter.dot": "⩀",
-  "inter.double": "⋒",
-  "inter.sq": "⊓",
-  "inter.sq.big": "⨅",
-  "inter.sq.double": "⩎",
-  "infinity": "∞",
-  "infinity.bar": "⧞",
-  "infinity.incomplete": "⧜",
-  "infinity.tie": "⧝",
-  "oo": "∞",
-  "partial": "∂",
-  "gradient": "∇",
-  "nabla": "∇",
-  "sum": "∑",
-  "sum.integral": "⨋",
-  "product": "∏",
-  "product.co": "∐",
-  "integral": "∫",
-  "integral.arrow.hook": "⨗",
-  "integral.ccw": "⨑",
-  "integral.cont": "∮",
-  "integral.cont.ccw": "∳",
-  "integral.cont.cw": "∲",
-  "integral.cw": "∱",
-  "integral.dash": "⨍",
-  "integral.dash.double": "⨎",
-  "integral.double": "∬",
-  "integral.quad": "⨌",
-  "integral.inter": "⨙",
-  "integral.slash": "⨏",
-  "integral.square": "⨖",
-  "integral.surf": "∯",
-  "integral.times": "⨘",
-  "integral.triple": "∭",
-  "integral.union": "⨚",
-  "integral.vol": "∰",
-  "laplace": "∆",
-  "forall": "∀",
-  "exists": "∃",
-  "exists.not": "∄",
-  "top": "⊤",
-  "bot": "⊥",
-  "not": "¬",
-  "and": "∧",
-  "and.big": "⋀",
-  "and.curly": "⋏",
-  "and.dot": "⟑",
-  "and.double": "⩓",
-  "or": "∨",
-  "or.big": "⋁",
-  "or.curly": "⋎",
-  "or.dot": "⟇",
-  "or.double": "⩔",
-  "xor": "⊕",
-  "xor.big": "⨁",
-  "models": "⊧",
-  "forces": "⊩",
-  "forces.not": "⊮",
-  "therefore": "∴",
-  "because": "∵",
-  "qed": "∎",
-  "mapsto": "↦",
-  "mapsto.long": "⟼",
-  "compose": "∘",
-  "compose.o": "⊚",
-  "convolve": "∗",
-  "convolve.o": "⊛",
-  "multimap": "⊸",
-  "multimap.double": "⧟",
-  "tiny": "⧾",
-  "miny": "⧿",
-  "divides": "∣",
-  "divides.not": "∤",
-  "divides.not.rev": "⫮",
-  "divides.struck": "⟊",
-  "wreath": "≀",
-  "angle": "∠",
-  "angle.acute": "⦟",
-  "angle.arc": "∡",
-  "angle.arc.rev": "⦛",
-  "angle.azimuth": "⍼",
-  "angle.obtuse": "⦦",
-  "angle.rev": "⦣",
-  "angle.right": "∟",
-  "angle.right.rev": "⯾",
-  "angle.right.arc": "⊾",
-  "angle.right.dot": "⦝",
-  "angle.right.square": "⦜",
-  "angle.s": "⦞",
-  "angle.spatial": "⟀",
-  "angle.spheric": "∢",
-  "angle.spheric.rev": "⦠",
-  "angle.spheric.t": "⦡",
-  "angzarr": "⍼",
-  "parallel": "∥",
-  "parallel.struck": "⫲",
-  "parallel.o": "⦷",
-  "parallel.eq": "⋕",
-  "parallel.equiv": "⩨",
-  "parallel.not": "∦",
-  "parallel.slanted.eq": "⧣",
-  "parallel.slanted.eq.tilde": "⧤",
-  "parallel.slanted.equiv": "⧥",
-  "parallel.tilde": "⫳",
-  "perp": "⟂",
-  "perp.o": "⦹",
-  "earth": "🜨",
-  "earth.alt": "♁",
-  "jupiter": "♃",
-  "mars": "♂︎",
-  "mercury": "☿",
-  "neptune": "♆",
-  "neptune.alt": "⯉",
-  "saturn": "♄",
-  "sun": "☉",
-  "uranus": "⛢",
-  "uranus.alt": "♅",
-  "venus": "♀︎",
-  "diameter": "⌀",
-  "interleave": "⫴",
-  "interleave.big": "⫼",
-  "interleave.struck": "⫵",
-  "join": "⨝",
-  "join.r": "⟖",
-  "join.l": "⟕",
-  "join.l.r": "⟗",
-  "hourglass.stroked": "⧖",
-  "hourglass.filled": "⧗",
-  "degree": "°",
-  "smash": "⨳",
-  "power.standby": "⏻",
-  "power.on": "⏽",
-  "power.off": "⭘",
-  "power.on.off": "⏼",
-  "power.sleep": "⏾",
-  "smile": "⌣",
-  "frown": "⌢",
-  "afghani": "؋",
-  "baht": "฿",
-  "bitcoin": "₿",
-  "cedi": "₵",
-  "cent": "¢",
-  "currency": "¤",
-  "dollar": "$",
-  "dong": "₫",
-  "dorome": "߾",
-  "dram": "֏",
-  "euro": "€",
-  "guarani": "₲",
-  "hryvnia": "₴",
-  "kip": "₭",
-  "lari": "₾",
-  "lira": "₺",
-  "manat": "₼",
-  "naira": "₦",
-  "pataca": "$",
-  "peso": "$",
-  "peso.philippine": "₱",
-  "pound": "£",
-  "riel": "៛",
-  "ruble": "₽",
-  "rupee.indian": "₹",
-  "rupee.generic": "₨",
-  "rupee.tamil": "௹",
-  "rupee.wancho": "𞋿",
-  "shekel": "₪",
-  "som": "⃀",
-  "taka": "৳",
-  "taman": "߿",
-  "tenge": "₸",
-  "togrog": "₮",
-  "won": "₩",
-  "yen": "¥",
-  "yuan": "¥",
-  "ballot": "☐",
-  "ballot.cross": "☒",
-  "ballot.check": "☑︎",
-  "ballot.check.heavy": "🗹",
-  "checkmark": "✓",
-  "checkmark.light": "🗸",
-  "checkmark.heavy": "✔︎",
-  "crossmark": "✗",
-  "crossmark.heavy": "✘",
-  "floral": "❦",
-  "floral.l": "☙",
-  "floral.r": "❧",
-  "refmark": "※",
-  "cc": "🅭",
-  "cc.by": "🅯",
-  "cc.nc": "🄏",
-  "cc.nd": "⊜",
-  "cc.public": "🅮",
-  "cc.sa": "🄎",
-  "cc.zero": "🄍",
-  "copyright": "©︎",
-  "copyright.sound": "℗",
-  "copyleft": "🄯",
-  "trademark": "™︎",
-  "trademark.registered": "®︎",
-  "trademark.service": "℠",
-  "maltese": "✠",
-  "suit.club.filled": "♣︎",
-  "suit.club.stroked": "♧",
-  "suit.diamond.filled": "♦︎",
-  "suit.diamond.stroked": "♢",
-  "suit.heart.filled": "♥︎",
-  "suit.heart.stroked": "♡",
-  "suit.spade.filled": "♠︎",
-  "suit.spade.stroked": "♤",
-  "note.up": "🎜",
-  "note.down": "🎝",
-  "note.whole": "𝅝",
-  "note.half": "𝅗𝅥",
-  "note.quarter": "𝅘𝅥",
-  "note.quarter.alt": "♩",
-  "note.eighth": "𝅘𝅥𝅮",
-  "note.eighth.alt": "♪",
-  "note.eighth.beamed": "♫",
-  "note.sixteenth": "𝅘𝅥𝅯",
-  "note.sixteenth.beamed": "♬",
-  "note.grace": "𝆕",
-  "note.grace.slash": "𝆔",
-  "rest.whole": "𝄻",
-  "rest.multiple": "𝄺",
-  "rest.multiple.measure": "𝄩",
-  "rest.half": "𝄼",
-  "rest.quarter": "𝄽",
-  "rest.eighth": "𝄾",
-  "rest.sixteenth": "𝄿",
-  "natural": "♮",
-  "natural.t": "𝄮",
-  "natural.b": "𝄯",
-  "flat": "♭",
-  "flat.t": "𝄬",
-  "flat.b": "𝄭",
-  "flat.double": "𝄫",
-  "flat.quarter": "𝄳",
-  "sharp": "♯",
-  "sharp.t": "𝄰",
-  "sharp.b": "𝄱",
-  "sharp.double": "𝄪",
-  "sharp.quarter": "𝄲",
-  "bullet": "•",
-  "bullet.op": "∙",
-  "bullet.o": "⦿",
-  "bullet.stroked": "◦",
-  "bullet.stroked.o": "⦾",
-  "bullet.hole": "◘",
-  "bullet.hyph": "⁃",
-  "bullet.tri": "‣",
-  "bullet.l": "⁌",
-  "bullet.r": "⁍",
-  "circle.stroked": "○",
-  "circle.stroked.tiny": "∘",
-  "circle.stroked.small": "⚬",
-  "circle.stroked.big": "◯",
-  "circle.filled": "●",
-  "circle.filled.tiny": "⦁",
-  "circle.filled.small": "∙",
-  "circle.filled.big": "⬤",
-  "circle.dotted": "◌",
-  "ellipse.stroked.h": "⬭",
-  "ellipse.stroked.v": "⬯",
-  "ellipse.filled.h": "⬬",
-  "ellipse.filled.v": "⬮",
-  "triangle.stroked.t": "△",
-  "triangle.stroked.b": "▽",
-  "triangle.stroked.r": "▷",
-  "triangle.stroked.l": "◁",
-  "triangle.stroked.bl": "◺",
-  "triangle.stroked.br": "◿",
-  "triangle.stroked.tl": "◸",
-  "triangle.stroked.tr": "◹",
-  "triangle.stroked.small.t": "▵",
-  "triangle.stroked.small.b": "▿",
-  "triangle.stroked.small.r": "▹",
-  "triangle.stroked.small.l": "◃",
-  "triangle.stroked.rounded": "🛆",
-  "triangle.stroked.nested": "⟁",
-  "triangle.stroked.dot": "◬",
-  "triangle.filled.t": "▲",
-  "triangle.filled.b": "▼",
-  "triangle.filled.r": "▶︎",
-  "triangle.filled.l": "◀︎",
-  "triangle.filled.bl": "◣",
-  "triangle.filled.br": "◢",
-  "triangle.filled.tl": "◤",
-  "triangle.filled.tr": "◥",
-  "triangle.filled.small.t": "▴",
-  "triangle.filled.small.b": "▾",
-  "triangle.filled.small.r": "▸",
-  "triangle.filled.small.l": "◂",
-  "square.stroked": "□",
-  "square.stroked.tiny": "▫︎",
-  "square.stroked.small": "◽︎",
-  "square.stroked.medium": "◻︎",
-  "square.stroked.big": "⬜︎",
-  "square.stroked.dotted": "⬚",
-  "square.stroked.rounded": "▢",
-  "square.filled": "■",
-  "square.filled.tiny": "▪︎",
-  "square.filled.small": "◾︎",
-  "square.filled.medium": "◼︎",
-  "square.filled.big": "⬛︎",
-  "rect.stroked.h": "▭",
-  "rect.stroked.v": "▯",
-  "rect.filled.h": "▬",
-  "rect.filled.v": "▮",
-  "penta.stroked": "⬠",
-  "penta.filled": "⬟",
-  "hexa.stroked": "⬡",
-  "hexa.filled": "⬢",
-  "diamond.stroked": "◇",
-  "diamond.stroked.small": "⋄",
-  "diamond.stroked.medium": "⬦",
-  "diamond.stroked.dot": "⟐",
-  "diamond.filled": "◆",
-  "diamond.filled.medium": "⬥",
-  "diamond.filled.small": "⬩",
-  "lozenge.stroked": "◊",
-  "lozenge.stroked.small": "⬫",
-  "lozenge.stroked.medium": "⬨",
-  "lozenge.filled": "⧫",
-  "lozenge.filled.small": "⬪",
-  "lozenge.filled.medium": "⬧",
-  "parallelogram.stroked": "▱",
-  "parallelogram.filled": "▰",
-  "star.op": "⋆",
-  "star.stroked": "☆",
-  "star.filled": "★",
-  "arrow.r": "→",
-  "arrow.r.long.bar": "⟼",
-  "arrow.r.bar": "↦",
-  "arrow.r.curve": "⤷",
-  "arrow.r.turn": "⮎",
-  "arrow.r.dashed": "⇢",
-  "arrow.r.dotted": "⤑",
-  "arrow.r.double": "⇒",
-  "arrow.r.double.bar": "⤇",
-  "arrow.r.double.long": "⟹",
-  "arrow.r.double.long.bar": "⟾",
-  "arrow.r.double.not": "⇏",
-  "arrow.r.double.struck": "⤃",
-  "arrow.r.filled": "➡︎",
-  "arrow.r.hook": "↪︎",
-  "arrow.r.long": "⟶",
-  "arrow.r.long.squiggly": "⟿",
-  "arrow.r.loop": "↬",
-  "arrow.r.not": "↛",
-  "arrow.r.quad": "⭆",
-  "arrow.r.squiggly": "⇝",
-  "arrow.r.stop": "⇥",
-  "arrow.r.stroked": "⇨",
-  "arrow.r.struck": "⇸",
-  "arrow.r.dstruck": "⇻",
-  "arrow.r.tail": "↣",
-  "arrow.r.tail.struck": "⤔",
-  "arrow.r.tail.dstruck": "⤕",
-  "arrow.r.tilde": "⥲",
-  "arrow.r.triple": "⇛",
-  "arrow.r.twohead": "↠",
-  "arrow.r.twohead.bar": "⤅",
-  "arrow.r.twohead.struck": "⤀",
-  "arrow.r.twohead.dstruck": "⤁",
-  "arrow.r.twohead.tail": "⤖",
-  "arrow.r.twohead.tail.struck": "⤗",
-  "arrow.r.twohead.tail.dstruck": "⤘",
-  "arrow.r.open": "⇾",
-  "arrow.r.wave": "↝",
-  "arrow.l": "←",
-  "arrow.l.bar": "↤",
-  "arrow.l.curve": "⤶",
-  "arrow.l.turn": "⮌",
-  "arrow.l.dashed": "⇠",
-  "arrow.l.dotted": "⬸",
-  "arrow.l.double": "⇐",
-  "arrow.l.double.bar": "⤆",
-  "arrow.l.double.long": "⟸",
-  "arrow.l.double.long.bar": "⟽",
-  "arrow.l.double.not": "⇍",
-  "arrow.l.double.struck": "⤂",
-  "arrow.l.filled": "⬅︎",
-  "arrow.l.hook": "↩︎",
-  "arrow.l.long": "⟵",
-  "arrow.l.long.bar": "⟻",
-  "arrow.l.long.squiggly": "⬳",
-  "arrow.l.loop": "↫",
-  "arrow.l.not": "↚",
-  "arrow.l.quad": "⭅",
-  "arrow.l.squiggly": "⇜",
-  "arrow.l.stop": "⇤",
-  "arrow.l.stroked": "⇦",
-  "arrow.l.struck": "⇷",
-  "arrow.l.dstruck": "⇺",
-  "arrow.l.tail": "↢",
-  "arrow.l.tail.struck": "⬹",
-  "arrow.l.tail.dstruck": "⬺",
-  "arrow.l.tilde": "⭉",
-  "arrow.l.triple": "⇚",
-  "arrow.l.twohead": "↞",
-  "arrow.l.twohead.bar": "⬶",
-  "arrow.l.twohead.struck": "⬴",
-  "arrow.l.twohead.dstruck": "⬵",
-  "arrow.l.twohead.tail": "⬻",
-  "arrow.l.twohead.tail.struck": "⬼",
-  "arrow.l.twohead.tail.dstruck": "⬽",
-  "arrow.l.open": "⇽",
-  "arrow.l.wave": "↜",
-  "arrow.t": "↑",
-  "arrow.t.bar": "↥",
-  "arrow.t.curve": "⤴︎",
-  "arrow.t.turn": "⮍",
-  "arrow.t.dashed": "⇡",
-  "arrow.t.double": "⇑",
-  "arrow.t.filled": "⬆︎",
-  "arrow.t.quad": "⟰",
-  "arrow.t.stop": "⤒",
-  "arrow.t.stroked": "⇧",
-  "arrow.t.struck": "⤉",
-  "arrow.t.dstruck": "⇞",
-  "arrow.t.triple": "⤊",
-  "arrow.t.twohead": "↟",
-  "arrow.b": "↓",
-  "arrow.b.bar": "↧",
-  "arrow.b.curve": "⤵︎",
-  "arrow.b.turn": "⮏",
-  "arrow.b.dashed": "⇣",
-  "arrow.b.double": "⇓",
-  "arrow.b.filled": "⬇︎",
-  "arrow.b.quad": "⟱",
-  "arrow.b.stop": "⤓",
-  "arrow.b.stroked": "⇩",
-  "arrow.b.struck": "⤈",
-  "arrow.b.dstruck": "⇟",
-  "arrow.b.triple": "⤋",
-  "arrow.b.twohead": "↡",
-  "arrow.l.r": "↔︎",
-  "arrow.l.r.double": "⇔",
-  "arrow.l.r.double.long": "⟺",
-  "arrow.l.r.double.not": "⇎",
-  "arrow.l.r.double.struck": "⤄",
-  "arrow.l.r.filled": "⬌",
-  "arrow.l.r.long": "⟷",
-  "arrow.l.r.not": "↮",
-  "arrow.l.r.stroked": "⬄",
-  "arrow.l.r.struck": "⇹",
-  "arrow.l.r.dstruck": "⇼",
-  "arrow.l.r.open": "⇿",
-  "arrow.l.r.wave": "↭",
-  "arrow.t.b": "↕︎",
-  "arrow.t.b.double": "⇕",
-  "arrow.t.b.filled": "⬍",
-  "arrow.t.b.stroked": "⇳",
-  "arrow.tr": "↗︎",
-  "arrow.tr.double": "⇗",
-  "arrow.tr.filled": "⬈",
-  "arrow.tr.hook": "⤤",
-  "arrow.tr.stroked": "⬀",
-  "arrow.br": "↘︎",
-  "arrow.br.double": "⇘",
-  "arrow.br.filled": "⬊",
-  "arrow.br.hook": "⤥",
-  "arrow.br.stroked": "⬂",
-  "arrow.tl": "↖︎",
-  "arrow.tl.double": "⇖",
-  "arrow.tl.filled": "⬉",
-  "arrow.tl.hook": "⤣",
-  "arrow.tl.stroked": "⬁",
-  "arrow.bl": "↙︎",
-  "arrow.bl.double": "⇙",
-  "arrow.bl.filled": "⬋",
-  "arrow.bl.hook": "⤦",
-  "arrow.bl.stroked": "⬃",
-  "arrow.tl.br": "⤡",
-  "arrow.tr.bl": "⤢",
-  "arrow.ccw": "↺",
-  "arrow.ccw.half": "↶",
-  "arrow.cw": "↻",
-  "arrow.cw.half": "↷",
-  "arrow.zigzag": "↯",
-  "arrows.rr": "⇉",
-  "arrows.ll": "⇇",
-  "arrows.tt": "⇈",
-  "arrows.bb": "⇊",
-  "arrows.lr": "⇆",
-  "arrows.lr.stop": "↹",
-  "arrows.rl": "⇄",
-  "arrows.tb": "⇅",
-  "arrows.bt": "⇵",
-  "arrows.rrr": "⇶",
-  "arrows.lll": "⬱",
-  "arrowhead.t": "⌃",
-  "arrowhead.b": "⌄",
-  "harpoon.rt": "⇀",
-  "harpoon.rt.bar": "⥛",
-  "harpoon.rt.stop": "⥓",
-  "harpoon.rb": "⇁",
-  "harpoon.rb.bar": "⥟",
-  "harpoon.rb.stop": "⥗",
-  "harpoon.lt": "↼",
-  "harpoon.lt.bar": "⥚",
-  "harpoon.lt.stop": "⥒",
-  "harpoon.lb": "↽",
-  "harpoon.lb.bar": "⥞",
-  "harpoon.lb.stop": "⥖",
-  "harpoon.tl": "↿",
-  "harpoon.tl.bar": "⥠",
-  "harpoon.tl.stop": "⥘",
-  "harpoon.tr": "↾",
-  "harpoon.tr.bar": "⥜",
-  "harpoon.tr.stop": "⥔",
-  "harpoon.bl": "⇃",
-  "harpoon.bl.bar": "⥡",
-  "harpoon.bl.stop": "⥙",
-  "harpoon.br": "⇂",
-  "harpoon.br.bar": "⥝",
-  "harpoon.br.stop": "⥕",
-  "harpoon.lt.rt": "⥎",
-  "harpoon.lb.rb": "⥐",
-  "harpoon.lb.rt": "⥋",
-  "harpoon.lt.rb": "⥊",
-  "harpoon.tl.bl": "⥑",
-  "harpoon.tr.br": "⥏",
-  "harpoon.tl.br": "⥍",
-  "harpoon.tr.bl": "⥌",
-  "harpoons.rtrb": "⥤",
-  "harpoons.blbr": "⥥",
-  "harpoons.bltr": "⥯",
-  "harpoons.lbrb": "⥧",
-  "harpoons.ltlb": "⥢",
-  "harpoons.ltrb": "⇋",
-  "harpoons.ltrt": "⥦",
-  "harpoons.rblb": "⥩",
-  "harpoons.rtlb": "⇌",
-  "harpoons.rtlt": "⥨",
-  "harpoons.tlbr": "⥮",
-  "harpoons.tltr": "⥣",
-  "tack.r": "⊢",
-  "tack.r.not": "⊬",
-  "tack.r.long": "⟝",
-  "tack.r.short": "⊦",
-  "tack.r.double": "⊨",
-  "tack.r.double.not": "⊭",
-  "tack.l": "⊣",
-  "tack.l.long": "⟞",
-  "tack.l.short": "⫞",
-  "tack.l.double": "⫤",
-  "tack.t": "⊥",
-  "tack.t.big": "⟘",
-  "tack.t.double": "⫫",
-  "tack.t.short": "⫠",
-  "tack.b": "⊤",
-  "tack.b.big": "⟙",
-  "tack.b.double": "⫪",
-  "tack.b.short": "⫟",
-  "tack.l.r": "⟛",
-  "alpha": "α",
-  "beta": "β",
-  "beta.alt": "ϐ",
-  "chi": "χ",
-  "delta": "δ",
-  "digamma": "ϝ",
-  "epsilon": "ε",
-  "epsilon.alt": "ϵ",
-  "epsilon.alt.rev": "϶",
-  "eta": "η",
-  "gamma": "γ",
-  "iota": "ι",
-  "iota.inv": "℩",
-  "kappa": "κ",
-  "kappa.alt": "ϰ",
-  "lambda": "λ",
-  "mu": "μ",
-  "nu": "ν",
-  "omega": "ω",
-  "omicron": "ο",
-  "phi": "φ",
-  "phi.alt": "ϕ",
-  "pi": "π",
-  "pi.alt": "ϖ",
-  "psi": "ψ",
-  "rho": "ρ",
-  "rho.alt": "ϱ",
-  "sigma": "σ",
-  "sigma.alt": "ς",
-  "tau": "τ",
-  "theta": "θ",
-  "theta.alt": "ϑ",
-  "upsilon": "υ",
-  "xi": "ξ",
-  "zeta": "ζ",
-  "Alpha": "Α",
-  "Beta": "Β",
-  "Chi": "Χ",
-  "Delta": "Δ",
-  "Digamma": "Ϝ",
-  "Epsilon": "Ε",
-  "Eta": "Η",
-  "Gamma": "Γ",
-  "Iota": "Ι",
-  "Kappa": "Κ",
-  "Lambda": "Λ",
-  "Mu": "Μ",
-  "Nu": "Ν",
-  "Omega": "Ω",
-  "Omega.inv": "℧",
-  "Omicron": "Ο",
-  "Phi": "Φ",
-  "Pi": "Π",
-  "Psi": "Ψ",
-  "Rho": "Ρ",
-  "Sigma": "Σ",
-  "Tau": "Τ",
-  "Theta": "Θ",
-  "Theta.alt": "ϴ",
-  "Upsilon": "Υ",
-  "Xi": "Ξ",
-  "Zeta": "Ζ",
-  "sha": "ш",
-  "Sha": "Ш",
-  "aleph": "א",
-  "beth": "ב",
-  "gimel": "ג",
-  "daleth": "ד",
-  "AA": "𝔸",
-  "BB": "𝔹",
-  "CC": "ℂ",
-  "DD": "𝔻",
-  "EE": "𝔼",
-  "FF": "𝔽",
-  "GG": "𝔾",
-  "HH": "ℍ",
-  "II": "𝕀",
-  "JJ": "𝕁",
-  "KK": "𝕂",
-  "LL": "𝕃",
-  "MM": "𝕄",
-  "NN": "ℕ",
-  "OO": "𝕆",
-  "PP": "ℙ",
-  "QQ": "ℚ",
-  "RR": "ℝ",
-  "SS": "𝕊",
-  "TT": "𝕋",
-  "UU": "𝕌",
-  "VV": "𝕍",
-  "WW": "𝕎",
-  "XX": "𝕏",
-  "YY": "𝕐",
-  "ZZ": "ℤ",
-  "angstrom": "Å",
-  "ell": "ℓ",
-  "planck": "ħ",
-  "Re": "ℜ",
-  "Im": "ℑ",
-  "dotless.i": "ı",
-  "dotless.j": "ȷ",
-  "die.six": "⚅",
-  "die.five": "⚄",
-  "die.four": "⚃",
-  "die.three": "⚂",
-  "die.two": "⚁",
-  "die.one": "⚀",
-  "errorbar.square.stroked": "⧮",
-  "errorbar.square.filled": "⧯",
-  "errorbar.diamond.stroked": "⧰",
-  "errorbar.diamond.filled": "⧱",
-  "errorbar.circle.stroked": "⧲",
-  "errorbar.circle.filled": "⧳",
-  "gender.female": "♀︎",
-  "gender.female.double": "⚢",
-  "gender.female.male": "⚤",
-  "gender.intersex": "⚥",
-  "gender.male": "♂︎",
-  "gender.male.double": "⚣",
-  "gender.male.female": "⚤",
-  "gender.male.stroke": "⚦",
-  "gender.male.stroke.t": "⚨",
-  "gender.male.stroke.r": "⚩",
-  "gender.neuter": "⚲",
-  "gender.trans": "⚧︎",
-)
-let typst-symbol-values = (
-  "⁠": "wj",
-  "‍": "zwj",
-  "‌": "zwnj",
-  "​": "zws",
-  "‎": "lrm",
-  "‏": "rlm",
-  " ": "space",
-  "\u{a0}": "space.nobreak",
-  " ": "space.nobreak.narrow",
-  " ": "space.en",
-  " ": "space.quad",
-  " ": "space.third",
-  " ": "space.quarter",
-  " ": "space.sixth",
-  " ": "space.med",
-  " ": "space.fig",
-  " ": "space.punct",
-  " ": "space.thin",
-  " ": "space.hair",
-  "(": "paren.l",
-  "⟮": "paren.l.flat",
-  "⦇": "paren.l.closed",
-  "⦅": "paren.l.stroked",
-  ")": "paren.r",
-  "⟯": "paren.r.flat",
-  "⦈": "paren.r.closed",
-  "⦆": "paren.r.stroked",
-  "⏜": "paren.t",
-  "⏝": "paren.b",
-  "{": "brace.l",
-  "⦃": "brace.l.stroked",
-  "}": "brace.r",
-  "⦄": "brace.r.stroked",
-  "⏞": "brace.t",
-  "⏟": "brace.b",
-  "[": "bracket.l",
-  "⦍": "bracket.l.tick.t",
-  "⦏": "bracket.l.tick.b",
-  "⟦": "bracket.l.stroked",
-  "]": "bracket.r",
-  "⦐": "bracket.r.tick.t",
-  "⦎": "bracket.r.tick.b",
-  "⟧": "bracket.r.stroked",
-  "⎴": "bracket.t",
-  "⎵": "bracket.b",
-  "❲": "shell.l",
-  "⟬": "shell.l.stroked",
-  "⦗": "shell.l.filled",
-  "❳": "shell.r",
-  "⟭": "shell.r.stroked",
-  "⦘": "shell.r.filled",
-  "⏠": "shell.t",
-  "⏡": "shell.b",
-  "⟅": "bag.l",
-  "⟆": "bag.r",
-  "⎰": "mustache.l",
-  "⎱": "mustache.r",
-  "|": "bar.v",
-  "‖": "bar.v.double",
-  "⦀": "bar.v.triple",
-  "¦": "bar.v.broken",
-  "⦶": "bar.v.o",
-  "―": "bar.h",
-  "⧘": "fence.l",
-  "⧚": "fence.l.double",
-  "⧙": "fence.r",
-  "⧛": "fence.r.double",
-  "⦙": "fence.dotted",
-  "⟨": "chevron.l",
-  "⧼": "chevron.l.curly",
-  "⦑": "chevron.l.dot",
-  "⦉": "chevron.l.closed",
-  "⟪": "chevron.l.double",
-  "⟩": "chevron.r",
-  "⧽": "chevron.r.curly",
-  "⦒": "chevron.r.dot",
-  "⦊": "chevron.r.closed",
-  "⟫": "chevron.r.double",
-  "⌈": "ceil.l",
-  "⌉": "ceil.r",
-  "⌊": "floor.l",
-  "⌋": "floor.r",
-  "⌜": "corner.l.t",
-  "⌞": "corner.l.b",
-  "⌝": "corner.r.t",
-  "⌟": "corner.r.b",
-  "&": "amp",
-  "⅋": "amp.inv",
-  "∗": "ast.op",
-  "⊛": "ast.op.o",
-  "*︎": "ast.basic",
-  "⁎": "ast.low",
-  "⁑": "ast.double",
-  "⁂": "ast.triple",
-  "⧆": "ast.square",
-  "@": "at",
-  "\\": "backslash",
-  "⦸": "backslash.o",
-  "⧷": "backslash.not",
-  "℅": "co",
-  ":": "colon",
-  "₡": "colon.currency",
-  "∷": "colon.double",
-  "⁝": "colon.tri",
-  "⫶": "colon.tri.op",
-  "≔": "colon.eq",
-  "⩴": "colon.double.eq",
-  ",": "comma",
-  "⸲": "comma.inv",
-  "⹁": "comma.rev",
-  "†": "dagger",
-  "‡": "dagger.double",
-  "⹋": "dagger.triple",
-  "⸶": "dagger.l",
-  "⸷": "dagger.r",
-  "⸸": "dagger.inv",
-  "–": "dash.en",
-  "—": "dash.em",
-  "⸺": "dash.em.two",
-  "⸻": "dash.em.three",
-  "‒": "dash.fig",
-  "∹": "dash.colon",
-  "⊝": "dash.o",
-  "〜": "dash.wave",
-  "〰︎": "dash.wave.double",
-  "⋅": "dot.op",
-  ".": "dot.basic",
-  "·": "dot.c",
-  "⊙": "dot.o",
-  "⨀": "dot.o.big",
-  "⊡": "dot.square",
-  "¨": "dot.double",
-  "⃛": "dot.triple",
-  "⃜": "dot.quad",
-  "!": "excl",
-  "‼︎": "excl.double",
-  "¡": "excl.inv",
-  "⁉︎": "excl.quest",
-  "?": "quest",
-  "⁇": "quest.double",
-  "⁈": "quest.excl",
-  "¿": "quest.inv",
-  "‽": "interrobang",
-  "⸘": "interrobang.inv",
-  "#︎": "hash",
-  "‐": "hyph",
-  "-": "hyph.minus",
-  "‑": "hyph.nobreak",
-  "‧": "hyph.point",
-  "­": "hyph.soft",
-  "№": "numero",
-  "%": "percent",
-  "‰": "permille",
-  "‱": "permyriad",
-  "¶": "pilcrow",
-  "⁋": "pilcrow.rev",
-  "§": "section",
-  ";": "semi",
-  "⸵": "semi.inv",
-  "⁏": "semi.rev",
-  "/": "slash",
-  "⊘": "slash.o",
-  "⫽": "slash.double",
-  "⫻": "slash.triple",
-  "⧸": "slash.big",
-  "⋯": "dots.h.c",
-  "…": "dots.h",
-  "⋮": "dots.v",
-  "⋱": "dots.down",
-  "⋰": "dots.up",
-  "∼": "tilde.op",
-  "~": "tilde.basic",
-  "⩪": "tilde.dot",
-  "≃": "tilde.eq",
-  "≄": "tilde.eq.not",
-  "⋍": "tilde.eq.rev",
-  "≅": "tilde.equiv",
-  "≇": "tilde.equiv.not",
-  "≆": "tilde.nequiv",
-  "≁": "tilde.not",
-  "∽": "tilde.rev",
-  "≌": "tilde.rev.equiv",
-  "≋": "tilde.triple",
-  "´": "acute",
-  "˝": "acute.double",
-  "˘": "breve",
-  "‸": "caret",
-  "ˇ": "caron",
-  "^": "hat",
-  "`": "grave",
-  "¯": "macron",
-  "\"": "quote.double",
-  "'": "quote.single",
-  "“": "quote.l.double",
-  "‘": "quote.l.single",
-  "”": "quote.r.double",
-  "’": "quote.r.single",
-  "«": "quote.chevron.l.double",
-  "‹": "quote.chevron.l.single",
-  "»": "quote.chevron.r.double",
-  "›": "quote.chevron.r.single",
-  "‟": "quote.high.double",
-  "‛": "quote.high.single",
-  "„": "quote.low.double",
-  "‚": "quote.low.single",
-  "′": "prime",
-  "‵": "prime.rev",
-  "″": "prime.double",
-  "‶": "prime.double.rev",
-  "‴": "prime.triple",
-  "‷": "prime.triple.rev",
-  "⁗": "prime.quad",
-  "+": "plus",
-  "⊕": "plus.o",
-  "⨭": "plus.o.l",
-  "⨮": "plus.o.r",
-  "⟴": "plus.o.arrow",
-  "⨁": "plus.o.big",
-  "∔": "plus.dot",
-  "⧺": "plus.double",
-  "±": "plus.minus",
-  "⊞": "plus.square",
-  "⨹": "plus.triangle",
-  "⧻": "plus.triple",
-  "−": "minus",
-  "⊖": "minus.o",
-  "∸": "minus.dot",
-  "∓": "minus.plus",
-  "⊟": "minus.square",
-  "≂": "minus.tilde",
-  "⨺": "minus.triangle",
-  "÷": "div",
-  "⨸": "div.o",
-  "⦼": "div.slanted.o",
-  "×": "times",
-  "⨉": "times.big",
-  "⊗": "times.o",
-  "⨴": "times.o.l",
-  "⨵": "times.o.r",
-  "⨶": "times.o.hat",
-  "⨂": "times.o.big",
-  "⋇": "times.div",
-  "⋋": "times.three.l",
-  "⋌": "times.three.r",
-  "⋉": "times.l",
-  "⋊": "times.r",
-  "⊠": "times.square",
-  "⨻": "times.triangle",
-  "∶": "ratio",
-  "=": "eq",
-  "≛": "eq.star",
-  "⊜": "eq.o",
-  "≕": "eq.colon",
-  "≑": "eq.dots",
-  "≒": "eq.dots.down",
-  "≓": "eq.dots.up",
-  "≝": "eq.def",
-  "≜": "eq.delta",
-  "≚": "eq.equi",
-  "≙": "eq.est",
-  "⋝": "eq.gt",
-  "⋜": "eq.lt",
-  "≞": "eq.m",
-  "≠": "eq.not",
-  "⋞": "eq.prec",
-  "≟": "eq.quest",
-  "⋟": "eq.succ",
-  "≡": "eq.triple",
-  "≢": "eq.triple.not",
-  "≣": "eq.quad",
-  ">": "gt",
-  "⧁": "gt.o",
-  "⋗": "gt.dot",
-  "⪆": "gt.approx",
-  "≫": "gt.double",
-  "≥": "gt.eq",
-  "⩾": "gt.eq.slant",
-  "⋛": "gt.eq.lt",
-  "≱": "gt.eq.not",
-  "≧": "gt.equiv",
-  "≷": "gt.lt",
-  "≹": "gt.lt.not",
-  "⪈": "gt.neq",
-  "⪊": "gt.napprox",
-  "≩": "gt.nequiv",
-  "≯": "gt.not",
-  "⋧": "gt.ntilde",
-  "≳": "gt.tilde",
-  "≵": "gt.tilde.not",
-  "⊳": "gt.tri",
-  "⊵": "gt.tri.eq",
-  "⋭": "gt.tri.eq.not",
-  "⋫": "gt.tri.not",
-  "⋙": "gt.triple",
-  "⫸": "gt.triple.nested",
-  "<": "lt",
-  "⧀": "lt.o",
-  "⋖": "lt.dot",
-  "⪅": "lt.approx",
-  "≪": "lt.double",
-  "≤": "lt.eq",
-  "⩽": "lt.eq.slant",
-  "⋚": "lt.eq.gt",
-  "≰": "lt.eq.not",
-  "≦": "lt.equiv",
-  "≶": "lt.gt",
-  "≸": "lt.gt.not",
-  "⪇": "lt.neq",
-  "⪉": "lt.napprox",
-  "≨": "lt.nequiv",
-  "≮": "lt.not",
-  "⋦": "lt.ntilde",
-  "≲": "lt.tilde",
-  "≴": "lt.tilde.not",
-  "⊲": "lt.tri",
-  "⊴": "lt.tri.eq",
-  "⋬": "lt.tri.eq.not",
-  "⋪": "lt.tri.not",
-  "⋘": "lt.triple",
-  "⫷": "lt.triple.nested",
-  "≈": "approx",
-  "≊": "approx.eq",
-  "≉": "approx.not",
-  "≺": "prec",
-  "⪷": "prec.approx",
-  "≼": "prec.curly.eq",
-  "⋠": "prec.curly.eq.not",
-  "⪻": "prec.double",
-  "⪯": "prec.eq",
-  "⪳": "prec.equiv",
-  "⪹": "prec.napprox",
-  "⪱": "prec.neq",
-  "⪵": "prec.nequiv",
-  "⊀": "prec.not",
-  "⋨": "prec.ntilde",
-  "≾": "prec.tilde",
-  "≻": "succ",
-  "⪸": "succ.approx",
-  "≽": "succ.curly.eq",
-  "⋡": "succ.curly.eq.not",
-  "⪼": "succ.double",
-  "⪰": "succ.eq",
-  "⪴": "succ.equiv",
-  "⪺": "succ.napprox",
-  "⪲": "succ.neq",
-  "⪶": "succ.nequiv",
-  "⊁": "succ.not",
-  "⋩": "succ.ntilde",
-  "≿": "succ.tilde",
-  "⪪": "smt",
-  "⪬": "smt.eq",
-  "⪫": "lat",
-  "⪭": "lat.eq",
-  "∝": "prop",
-  "⊶": "original",
-  "⊷": "image",
-  "≍": "asymp",
-  "≭": "asymp.not",
-  "∅": "emptyset",
-  "⦳": "emptyset.arrow.r",
-  "⦴": "emptyset.arrow.l",
-  "⦱": "emptyset.bar",
-  "⦲": "emptyset.circle",
-  "⦰": "emptyset.rev",
-  "∖": "without",
-  "∁": "complement",
-  "∈": "in",
-  "∉": "in.not",
-  "∋": "in.rev",
-  "∌": "in.rev.not",
-  "∍": "in.rev.small",
-  "∊": "in.small",
-  "⊂": "subset",
-  "⪽": "subset.dot",
-  "⋐": "subset.double",
-  "⊆": "subset.eq",
-  "⊈": "subset.eq.not",
-  "⊑": "subset.eq.sq",
-  "⋢": "subset.eq.sq.not",
-  "⊊": "subset.neq",
-  "⊄": "subset.not",
-  "⊏": "subset.sq",
-  "⋤": "subset.sq.neq",
-  "⊃": "supset",
-  "⪾": "supset.dot",
-  "⋑": "supset.double",
-  "⊇": "supset.eq",
-  "⊉": "supset.eq.not",
-  "⊒": "supset.eq.sq",
-  "⋣": "supset.eq.sq.not",
-  "⊋": "supset.neq",
-  "⊅": "supset.not",
-  "⊐": "supset.sq",
-  "⋥": "supset.sq.neq",
-  "∪": "union",
-  "⊌": "union.arrow",
-  "⋃": "union.big",
-  "⊍": "union.dot",
-  "⨃": "union.dot.big",
-  "⋓": "union.double",
-  "⩁": "union.minus",
-  "⩅": "union.or",
-  "⊎": "union.plus",
-  "⨄": "union.plus.big",
-  "⊔": "union.sq",
-  "⨆": "union.sq.big",
-  "⩏": "union.sq.double",
-  "∩": "inter",
-  "⩄": "inter.and",
-  "⋂": "inter.big",
-  "⩀": "inter.dot",
-  "⋒": "inter.double",
-  "⊓": "inter.sq",
-  "⨅": "inter.sq.big",
-  "⩎": "inter.sq.double",
-  "∞": "infinity",
-  "⧞": "infinity.bar",
-  "⧜": "infinity.incomplete",
-  "⧝": "infinity.tie",
-  "∂": "partial",
-  "∇": "gradient",
-  "∑": "sum",
-  "⨋": "sum.integral",
-  "∏": "product",
-  "∐": "product.co",
-  "∫": "integral",
-  "⨗": "integral.arrow.hook",
-  "⨑": "integral.ccw",
-  "∮": "integral.cont",
-  "∳": "integral.cont.ccw",
-  "∲": "integral.cont.cw",
-  "∱": "integral.cw",
-  "⨍": "integral.dash",
-  "⨎": "integral.dash.double",
-  "∬": "integral.double",
-  "⨌": "integral.quad",
-  "⨙": "integral.inter",
-  "⨏": "integral.slash",
-  "⨖": "integral.square",
-  "∯": "integral.surf",
-  "⨘": "integral.times",
-  "∭": "integral.triple",
-  "⨚": "integral.union",
-  "∰": "integral.vol",
-  "∆": "laplace",
-  "∀": "forall",
-  "∃": "exists",
-  "∄": "exists.not",
-  "⊤": "top",
-  "⊥": "bot",
-  "¬": "not",
-  "∧": "and",
-  "⋀": "and.big",
-  "⋏": "and.curly",
-  "⟑": "and.dot",
-  "⩓": "and.double",
-  "∨": "or",
-  "⋁": "or.big",
-  "⋎": "or.curly",
-  "⟇": "or.dot",
-  "⩔": "or.double",
-  "⊧": "models",
-  "⊩": "forces",
-  "⊮": "forces.not",
-  "∴": "therefore",
-  "∵": "because",
-  "∎": "qed",
-  "↦": "mapsto",
-  "⟼": "mapsto.long",
-  "∘": "compose",
-  "⊚": "compose.o",
-  "⊸": "multimap",
-  "⧟": "multimap.double",
-  "⧾": "tiny",
-  "⧿": "miny",
-  "∣": "divides",
-  "∤": "divides.not",
-  "⫮": "divides.not.rev",
-  "⟊": "divides.struck",
-  "≀": "wreath",
-  "∠": "angle",
-  "⦟": "angle.acute",
-  "∡": "angle.arc",
-  "⦛": "angle.arc.rev",
-  "⍼": "angle.azimuth",
-  "⦦": "angle.obtuse",
-  "⦣": "angle.rev",
-  "∟": "angle.right",
-  "⯾": "angle.right.rev",
-  "⊾": "angle.right.arc",
-  "⦝": "angle.right.dot",
-  "⦜": "angle.right.square",
-  "⦞": "angle.s",
-  "⟀": "angle.spatial",
-  "∢": "angle.spheric",
-  "⦠": "angle.spheric.rev",
-  "⦡": "angle.spheric.t",
-  "∥": "parallel",
-  "⫲": "parallel.struck",
-  "⦷": "parallel.o",
-  "⋕": "parallel.eq",
-  "⩨": "parallel.equiv",
-  "∦": "parallel.not",
-  "⧣": "parallel.slanted.eq",
-  "⧤": "parallel.slanted.eq.tilde",
-  "⧥": "parallel.slanted.equiv",
-  "⫳": "parallel.tilde",
-  "⟂": "perp",
-  "⦹": "perp.o",
-  "🜨": "earth",
-  "♁": "earth.alt",
-  "♃": "jupiter",
-  "♂︎": "mars",
-  "☿": "mercury",
-  "♆": "neptune",
-  "⯉": "neptune.alt",
-  "♄": "saturn",
-  "☉": "sun",
-  "⛢": "uranus",
-  "♅": "uranus.alt",
-  "♀︎": "venus",
-  "⌀": "diameter",
-  "⫴": "interleave",
-  "⫼": "interleave.big",
-  "⫵": "interleave.struck",
-  "⨝": "join",
-  "⟖": "join.r",
-  "⟕": "join.l",
-  "⟗": "join.l.r",
-  "⧖": "hourglass.stroked",
-  "⧗": "hourglass.filled",
-  "°": "degree",
-  "⨳": "smash",
-  "⏻": "power.standby",
-  "⏽": "power.on",
-  "⭘": "power.off",
-  "⏼": "power.on.off",
-  "⏾": "power.sleep",
-  "⌣": "smile",
-  "⌢": "frown",
-  "؋": "afghani",
-  "฿": "baht",
-  "₿": "bitcoin",
-  "₵": "cedi",
-  "¢": "cent",
-  "¤": "currency",
-  "$": "dollar",
-  "₫": "dong",
-  "߾": "dorome",
-  "֏": "dram",
-  "€": "euro",
-  "₲": "guarani",
-  "₴": "hryvnia",
-  "₭": "kip",
-  "₾": "lari",
-  "₺": "lira",
-  "₼": "manat",
-  "₦": "naira",
-  "₱": "peso.philippine",
-  "£": "pound",
-  "៛": "riel",
-  "₽": "ruble",
-  "₹": "rupee.indian",
-  "₨": "rupee.generic",
-  "௹": "rupee.tamil",
-  "𞋿": "rupee.wancho",
-  "₪": "shekel",
-  "⃀": "som",
-  "৳": "taka",
-  "߿": "taman",
-  "₸": "tenge",
-  "₮": "togrog",
-  "₩": "won",
-  "¥": "yen",
-  "☐": "ballot",
-  "☒": "ballot.cross",
-  "☑︎": "ballot.check",
-  "🗹": "ballot.check.heavy",
-  "✓": "checkmark",
-  "🗸": "checkmark.light",
-  "✔︎": "checkmark.heavy",
-  "✗": "crossmark",
-  "✘": "crossmark.heavy",
-  "❦": "floral",
-  "☙": "floral.l",
-  "❧": "floral.r",
-  "※": "refmark",
-  "🅭": "cc",
-  "🅯": "cc.by",
-  "🄏": "cc.nc",
-  "🅮": "cc.public",
-  "🄎": "cc.sa",
-  "🄍": "cc.zero",
-  "©︎": "copyright",
-  "℗": "copyright.sound",
-  "🄯": "copyleft",
-  "™︎": "trademark",
-  "®︎": "trademark.registered",
-  "℠": "trademark.service",
-  "✠": "maltese",
-  "♣︎": "suit.club.filled",
-  "♧": "suit.club.stroked",
-  "♦︎": "suit.diamond.filled",
-  "♢": "suit.diamond.stroked",
-  "♥︎": "suit.heart.filled",
-  "♡": "suit.heart.stroked",
-  "♠︎": "suit.spade.filled",
-  "♤": "suit.spade.stroked",
-  "🎜": "note.up",
-  "🎝": "note.down",
-  "𝅝": "note.whole",
-  "𝅗𝅥": "note.half",
-  "𝅘𝅥": "note.quarter",
-  "♩": "note.quarter.alt",
-  "𝅘𝅥𝅮": "note.eighth",
-  "♪": "note.eighth.alt",
-  "♫": "note.eighth.beamed",
-  "𝅘𝅥𝅯": "note.sixteenth",
-  "♬": "note.sixteenth.beamed",
-  "𝆕": "note.grace",
-  "𝆔": "note.grace.slash",
-  "𝄻": "rest.whole",
-  "𝄺": "rest.multiple",
-  "𝄩": "rest.multiple.measure",
-  "𝄼": "rest.half",
-  "𝄽": "rest.quarter",
-  "𝄾": "rest.eighth",
-  "𝄿": "rest.sixteenth",
-  "♮": "natural",
-  "𝄮": "natural.t",
-  "𝄯": "natural.b",
-  "♭": "flat",
-  "𝄬": "flat.t",
-  "𝄭": "flat.b",
-  "𝄫": "flat.double",
-  "𝄳": "flat.quarter",
-  "♯": "sharp",
-  "𝄰": "sharp.t",
-  "𝄱": "sharp.b",
-  "𝄪": "sharp.double",
-  "𝄲": "sharp.quarter",
-  "•": "bullet",
-  "∙": "bullet.op",
-  "⦿": "bullet.o",
-  "◦": "bullet.stroked",
-  "⦾": "bullet.stroked.o",
-  "◘": "bullet.hole",
-  "⁃": "bullet.hyph",
-  "‣": "bullet.tri",
-  "⁌": "bullet.l",
-  "⁍": "bullet.r",
-  "○": "circle.stroked",
-  "⚬": "circle.stroked.small",
-  "◯": "circle.stroked.big",
-  "●": "circle.filled",
-  "⦁": "circle.filled.tiny",
-  "⬤": "circle.filled.big",
-  "◌": "circle.dotted",
-  "⬭": "ellipse.stroked.h",
-  "⬯": "ellipse.stroked.v",
-  "⬬": "ellipse.filled.h",
-  "⬮": "ellipse.filled.v",
-  "△": "triangle.stroked.t",
-  "▽": "triangle.stroked.b",
-  "▷": "triangle.stroked.r",
-  "◁": "triangle.stroked.l",
-  "◺": "triangle.stroked.bl",
-  "◿": "triangle.stroked.br",
-  "◸": "triangle.stroked.tl",
-  "◹": "triangle.stroked.tr",
-  "▵": "triangle.stroked.small.t",
-  "▿": "triangle.stroked.small.b",
-  "▹": "triangle.stroked.small.r",
-  "◃": "triangle.stroked.small.l",
-  "🛆": "triangle.stroked.rounded",
-  "⟁": "triangle.stroked.nested",
-  "◬": "triangle.stroked.dot",
-  "▲": "triangle.filled.t",
-  "▼": "triangle.filled.b",
-  "▶︎": "triangle.filled.r",
-  "◀︎": "triangle.filled.l",
-  "◣": "triangle.filled.bl",
-  "◢": "triangle.filled.br",
-  "◤": "triangle.filled.tl",
-  "◥": "triangle.filled.tr",
-  "▴": "triangle.filled.small.t",
-  "▾": "triangle.filled.small.b",
-  "▸": "triangle.filled.small.r",
-  "◂": "triangle.filled.small.l",
-  "□": "square.stroked",
-  "▫︎": "square.stroked.tiny",
-  "◽︎": "square.stroked.small",
-  "◻︎": "square.stroked.medium",
-  "⬜︎": "square.stroked.big",
-  "⬚": "square.stroked.dotted",
-  "▢": "square.stroked.rounded",
-  "■": "square.filled",
-  "▪︎": "square.filled.tiny",
-  "◾︎": "square.filled.small",
-  "◼︎": "square.filled.medium",
-  "⬛︎": "square.filled.big",
-  "▭": "rect.stroked.h",
-  "▯": "rect.stroked.v",
-  "▬": "rect.filled.h",
-  "▮": "rect.filled.v",
-  "⬠": "penta.stroked",
-  "⬟": "penta.filled",
-  "⬡": "hexa.stroked",
-  "⬢": "hexa.filled",
-  "◇": "diamond.stroked",
-  "⋄": "diamond.stroked.small",
-  "⬦": "diamond.stroked.medium",
-  "⟐": "diamond.stroked.dot",
-  "◆": "diamond.filled",
-  "⬥": "diamond.filled.medium",
-  "⬩": "diamond.filled.small",
-  "◊": "lozenge.stroked",
-  "⬫": "lozenge.stroked.small",
-  "⬨": "lozenge.stroked.medium",
-  "⧫": "lozenge.filled",
-  "⬪": "lozenge.filled.small",
-  "⬧": "lozenge.filled.medium",
-  "▱": "parallelogram.stroked",
-  "▰": "parallelogram.filled",
-  "⋆": "star.op",
-  "☆": "star.stroked",
-  "★": "star.filled",
-  "→": "arrow.r",
-  "⤷": "arrow.r.curve",
-  "⮎": "arrow.r.turn",
-  "⇢": "arrow.r.dashed",
-  "⤑": "arrow.r.dotted",
-  "⇒": "arrow.r.double",
-  "⤇": "arrow.r.double.bar",
-  "⟹": "arrow.r.double.long",
-  "⟾": "arrow.r.double.long.bar",
-  "⇏": "arrow.r.double.not",
-  "⤃": "arrow.r.double.struck",
-  "➡︎": "arrow.r.filled",
-  "↪︎": "arrow.r.hook",
-  "⟶": "arrow.r.long",
-  "⟿": "arrow.r.long.squiggly",
-  "↬": "arrow.r.loop",
-  "↛": "arrow.r.not",
-  "⭆": "arrow.r.quad",
-  "⇝": "arrow.r.squiggly",
-  "⇥": "arrow.r.stop",
-  "⇨": "arrow.r.stroked",
-  "⇸": "arrow.r.struck",
-  "⇻": "arrow.r.dstruck",
-  "↣": "arrow.r.tail",
-  "⤔": "arrow.r.tail.struck",
-  "⤕": "arrow.r.tail.dstruck",
-  "⥲": "arrow.r.tilde",
-  "⇛": "arrow.r.triple",
-  "↠": "arrow.r.twohead",
-  "⤅": "arrow.r.twohead.bar",
-  "⤀": "arrow.r.twohead.struck",
-  "⤁": "arrow.r.twohead.dstruck",
-  "⤖": "arrow.r.twohead.tail",
-  "⤗": "arrow.r.twohead.tail.struck",
-  "⤘": "arrow.r.twohead.tail.dstruck",
-  "⇾": "arrow.r.open",
-  "↝": "arrow.r.wave",
-  "←": "arrow.l",
-  "↤": "arrow.l.bar",
-  "⤶": "arrow.l.curve",
-  "⮌": "arrow.l.turn",
-  "⇠": "arrow.l.dashed",
-  "⬸": "arrow.l.dotted",
-  "⇐": "arrow.l.double",
-  "⤆": "arrow.l.double.bar",
-  "⟸": "arrow.l.double.long",
-  "⟽": "arrow.l.double.long.bar",
-  "⇍": "arrow.l.double.not",
-  "⤂": "arrow.l.double.struck",
-  "⬅︎": "arrow.l.filled",
-  "↩︎": "arrow.l.hook",
-  "⟵": "arrow.l.long",
-  "⟻": "arrow.l.long.bar",
-  "⬳": "arrow.l.long.squiggly",
-  "↫": "arrow.l.loop",
-  "↚": "arrow.l.not",
-  "⭅": "arrow.l.quad",
-  "⇜": "arrow.l.squiggly",
-  "⇤": "arrow.l.stop",
-  "⇦": "arrow.l.stroked",
-  "⇷": "arrow.l.struck",
-  "⇺": "arrow.l.dstruck",
-  "↢": "arrow.l.tail",
-  "⬹": "arrow.l.tail.struck",
-  "⬺": "arrow.l.tail.dstruck",
-  "⭉": "arrow.l.tilde",
-  "⇚": "arrow.l.triple",
-  "↞": "arrow.l.twohead",
-  "⬶": "arrow.l.twohead.bar",
-  "⬴": "arrow.l.twohead.struck",
-  "⬵": "arrow.l.twohead.dstruck",
-  "⬻": "arrow.l.twohead.tail",
-  "⬼": "arrow.l.twohead.tail.struck",
-  "⬽": "arrow.l.twohead.tail.dstruck",
-  "⇽": "arrow.l.open",
-  "↜": "arrow.l.wave",
-  "↑": "arrow.t",
-  "↥": "arrow.t.bar",
-  "⤴︎": "arrow.t.curve",
-  "⮍": "arrow.t.turn",
-  "⇡": "arrow.t.dashed",
-  "⇑": "arrow.t.double",
-  "⬆︎": "arrow.t.filled",
-  "⟰": "arrow.t.quad",
-  "⤒": "arrow.t.stop",
-  "⇧": "arrow.t.stroked",
-  "⤉": "arrow.t.struck",
-  "⇞": "arrow.t.dstruck",
-  "⤊": "arrow.t.triple",
-  "↟": "arrow.t.twohead",
-  "↓": "arrow.b",
-  "↧": "arrow.b.bar",
-  "⤵︎": "arrow.b.curve",
-  "⮏": "arrow.b.turn",
-  "⇣": "arrow.b.dashed",
-  "⇓": "arrow.b.double",
-  "⬇︎": "arrow.b.filled",
-  "⟱": "arrow.b.quad",
-  "⤓": "arrow.b.stop",
-  "⇩": "arrow.b.stroked",
-  "⤈": "arrow.b.struck",
-  "⇟": "arrow.b.dstruck",
-  "⤋": "arrow.b.triple",
-  "↡": "arrow.b.twohead",
-  "↔︎": "arrow.l.r",
-  "⇔": "arrow.l.r.double",
-  "⟺": "arrow.l.r.double.long",
-  "⇎": "arrow.l.r.double.not",
-  "⤄": "arrow.l.r.double.struck",
-  "⬌": "arrow.l.r.filled",
-  "⟷": "arrow.l.r.long",
-  "↮": "arrow.l.r.not",
-  "⬄": "arrow.l.r.stroked",
-  "⇹": "arrow.l.r.struck",
-  "⇼": "arrow.l.r.dstruck",
-  "⇿": "arrow.l.r.open",
-  "↭": "arrow.l.r.wave",
-  "↕︎": "arrow.t.b",
-  "⇕": "arrow.t.b.double",
-  "⬍": "arrow.t.b.filled",
-  "⇳": "arrow.t.b.stroked",
-  "↗︎": "arrow.tr",
-  "⇗": "arrow.tr.double",
-  "⬈": "arrow.tr.filled",
-  "⤤": "arrow.tr.hook",
-  "⬀": "arrow.tr.stroked",
-  "↘︎": "arrow.br",
-  "⇘": "arrow.br.double",
-  "⬊": "arrow.br.filled",
-  "⤥": "arrow.br.hook",
-  "⬂": "arrow.br.stroked",
-  "↖︎": "arrow.tl",
-  "⇖": "arrow.tl.double",
-  "⬉": "arrow.tl.filled",
-  "⤣": "arrow.tl.hook",
-  "⬁": "arrow.tl.stroked",
-  "↙︎": "arrow.bl",
-  "⇙": "arrow.bl.double",
-  "⬋": "arrow.bl.filled",
-  "⤦": "arrow.bl.hook",
-  "⬃": "arrow.bl.stroked",
-  "⤡": "arrow.tl.br",
-  "⤢": "arrow.tr.bl",
-  "↺": "arrow.ccw",
-  "↶": "arrow.ccw.half",
-  "↻": "arrow.cw",
-  "↷": "arrow.cw.half",
-  "↯": "arrow.zigzag",
-  "⇉": "arrows.rr",
-  "⇇": "arrows.ll",
-  "⇈": "arrows.tt",
-  "⇊": "arrows.bb",
-  "⇆": "arrows.lr",
-  "↹": "arrows.lr.stop",
-  "⇄": "arrows.rl",
-  "⇅": "arrows.tb",
-  "⇵": "arrows.bt",
-  "⇶": "arrows.rrr",
-  "⬱": "arrows.lll",
-  "⌃": "arrowhead.t",
-  "⌄": "arrowhead.b",
-  "⇀": "harpoon.rt",
-  "⥛": "harpoon.rt.bar",
-  "⥓": "harpoon.rt.stop",
-  "⇁": "harpoon.rb",
-  "⥟": "harpoon.rb.bar",
-  "⥗": "harpoon.rb.stop",
-  "↼": "harpoon.lt",
-  "⥚": "harpoon.lt.bar",
-  "⥒": "harpoon.lt.stop",
-  "↽": "harpoon.lb",
-  "⥞": "harpoon.lb.bar",
-  "⥖": "harpoon.lb.stop",
-  "↿": "harpoon.tl",
-  "⥠": "harpoon.tl.bar",
-  "⥘": "harpoon.tl.stop",
-  "↾": "harpoon.tr",
-  "⥜": "harpoon.tr.bar",
-  "⥔": "harpoon.tr.stop",
-  "⇃": "harpoon.bl",
-  "⥡": "harpoon.bl.bar",
-  "⥙": "harpoon.bl.stop",
-  "⇂": "harpoon.br",
-  "⥝": "harpoon.br.bar",
-  "⥕": "harpoon.br.stop",
-  "⥎": "harpoon.lt.rt",
-  "⥐": "harpoon.lb.rb",
-  "⥋": "harpoon.lb.rt",
-  "⥊": "harpoon.lt.rb",
-  "⥑": "harpoon.tl.bl",
-  "⥏": "harpoon.tr.br",
-  "⥍": "harpoon.tl.br",
-  "⥌": "harpoon.tr.bl",
-  "⥤": "harpoons.rtrb",
-  "⥥": "harpoons.blbr",
-  "⥯": "harpoons.bltr",
-  "⥧": "harpoons.lbrb",
-  "⥢": "harpoons.ltlb",
-  "⇋": "harpoons.ltrb",
-  "⥦": "harpoons.ltrt",
-  "⥩": "harpoons.rblb",
-  "⇌": "harpoons.rtlb",
-  "⥨": "harpoons.rtlt",
-  "⥮": "harpoons.tlbr",
-  "⥣": "harpoons.tltr",
-  "⊢": "tack.r",
-  "⊬": "tack.r.not",
-  "⟝": "tack.r.long",
-  "⊦": "tack.r.short",
-  "⊨": "tack.r.double",
-  "⊭": "tack.r.double.not",
-  "⊣": "tack.l",
-  "⟞": "tack.l.long",
-  "⫞": "tack.l.short",
-  "⫤": "tack.l.double",
-  "⟘": "tack.t.big",
-  "⫫": "tack.t.double",
-  "⫠": "tack.t.short",
-  "⟙": "tack.b.big",
-  "⫪": "tack.b.double",
-  "⫟": "tack.b.short",
-  "⟛": "tack.l.r",
-  "α": "alpha",
-  "β": "beta",
-  "ϐ": "beta.alt",
-  "χ": "chi",
-  "δ": "delta",
-  "ϝ": "digamma",
-  "ε": "epsilon",
-  "ϵ": "epsilon.alt",
-  "϶": "epsilon.alt.rev",
-  "η": "eta",
-  "γ": "gamma",
-  "ι": "iota",
-  "℩": "iota.inv",
-  "κ": "kappa",
-  "ϰ": "kappa.alt",
-  "λ": "lambda",
-  "μ": "mu",
-  "ν": "nu",
-  "ω": "omega",
-  "ο": "omicron",
-  "φ": "phi",
-  "ϕ": "phi.alt",
-  "π": "pi",
-  "ϖ": "pi.alt",
-  "ψ": "psi",
-  "ρ": "rho",
-  "ϱ": "rho.alt",
-  "σ": "sigma",
-  "ς": "sigma.alt",
-  "τ": "tau",
-  "θ": "theta",
-  "ϑ": "theta.alt",
-  "υ": "upsilon",
-  "ξ": "xi",
-  "ζ": "zeta",
-  "Α": "Alpha",
-  "Β": "Beta",
-  "Χ": "Chi",
-  "Δ": "Delta",
-  "Ϝ": "Digamma",
-  "Ε": "Epsilon",
-  "Η": "Eta",
-  "Γ": "Gamma",
-  "Ι": "Iota",
-  "Κ": "Kappa",
-  "Λ": "Lambda",
-  "Μ": "Mu",
-  "Ν": "Nu",
-  "Ω": "Omega",
-  "℧": "Omega.inv",
-  "Ο": "Omicron",
-  "Φ": "Phi",
-  "Π": "Pi",
-  "Ψ": "Psi",
-  "Ρ": "Rho",
-  "Σ": "Sigma",
-  "Τ": "Tau",
-  "Θ": "Theta",
-  "ϴ": "Theta.alt",
-  "Υ": "Upsilon",
-  "Ξ": "Xi",
-  "Ζ": "Zeta",
-  "ш": "sha",
-  "Ш": "Sha",
-  "א": "aleph",
-  "ב": "beth",
-  "ג": "gimel",
-  "ד": "daleth",
-  "𝔸": "AA",
-  "𝔹": "BB",
-  "ℂ": "CC",
-  "𝔻": "DD",
-  "𝔼": "EE",
-  "𝔽": "FF",
-  "𝔾": "GG",
-  "ℍ": "HH",
-  "𝕀": "II",
-  "𝕁": "JJ",
-  "𝕂": "KK",
-  "𝕃": "LL",
-  "𝕄": "MM",
-  "ℕ": "NN",
-  "𝕆": "OO",
-  "ℙ": "PP",
-  "ℚ": "QQ",
-  "ℝ": "RR",
-  "𝕊": "SS",
-  "𝕋": "TT",
-  "𝕌": "UU",
-  "𝕍": "VV",
-  "𝕎": "WW",
-  "𝕏": "XX",
-  "𝕐": "YY",
-  "ℤ": "ZZ",
-  "Å": "angstrom",
-  "ℓ": "ell",
-  "ħ": "planck",
-  "ℜ": "Re",
-  "ℑ": "Im",
-  "ı": "dotless.i",
-  "ȷ": "dotless.j",
-  "⚅": "die.six",
-  "⚄": "die.five",
-  "⚃": "die.four",
-  "⚂": "die.three",
-  "⚁": "die.two",
-  "⚀": "die.one",
-  "⧮": "errorbar.square.stroked",
-  "⧯": "errorbar.square.filled",
-  "⧰": "errorbar.diamond.stroked",
-  "⧱": "errorbar.diamond.filled",
-  "⧲": "errorbar.circle.stroked",
-  "⧳": "errorbar.circle.filled",
-  "⚢": "gender.female.double",
-  "⚤": "gender.female.male",
-  "⚥": "gender.intersex",
-  "⚣": "gender.male.double",
-  "⚦": "gender.male.stroke",
-  "⚨": "gender.male.stroke.t",
-  "⚩": "gender.male.stroke.r",
-  "⚲": "gender.neuter",
-  "⚧︎": "gender.trans",
-)
+let load-typst-symbols() = {
+  let data = "wj\t⁠\nzwj\t‍\nzwnj\t‌\nzws\t​\nlrm\t‎\nrlm\t‏\nspace\t \nspace.nobreak\t\u{a0}\nspace.nobreak.narrow\t \nspace.en\t \nspace.quad\t \nspace.third\t \nspace.quarter\t \nspace.sixth\t \nspace.med\t \nspace.fig\t \nspace.punct\t \nspace.thin\t \nspace.hair\t \nparen.l\t(\nparen.l.flat\t⟮\nparen.l.closed\t⦇\nparen.l.stroked\t⦅\nparen.r\t)\nparen.r.flat\t⟯\nparen.r.closed\t⦈\nparen.r.stroked\t⦆\nparen.t\t⏜\nparen.b\t⏝\nbrace.l\t{\nbrace.l.stroked\t⦃\nbrace.r\t}\nbrace.r.stroked\t⦄\nbrace.t\t⏞\nbrace.b\t⏟\nbracket.l\t[\nbracket.l.tick.t\t⦍\nbracket.l.tick.b\t⦏\nbracket.l.stroked\t⟦\nbracket.r\t]\nbracket.r.tick.t\t⦐\nbracket.r.tick.b\t⦎\nbracket.r.stroked\t⟧\nbracket.t\t⎴\nbracket.b\t⎵\nshell.l\t❲\nshell.l.stroked\t⟬\nshell.l.filled\t⦗\nshell.r\t❳\nshell.r.stroked\t⟭\nshell.r.filled\t⦘\nshell.t\t⏠\nshell.b\t⏡\nbag.l\t⟅\nbag.r\t⟆\nmustache.l\t⎰\nmustache.r\t⎱\nbar.v\t|\nbar.v.double\t‖\nbar.v.triple\t⦀\nbar.v.broken\t¦\nbar.v.o\t⦶\nbar.h\t―\nfence.l\t⧘\nfence.l.double\t⧚\nfence.r\t⧙\nfence.r.double\t⧛\nfence.dotted\t⦙\nchevron.l\t⟨\nchevron.l.curly\t⧼\nchevron.l.dot\t⦑\nchevron.l.closed\t⦉\nchevron.l.double\t⟪\nchevron.r\t⟩\nchevron.r.curly\t⧽\nchevron.r.dot\t⦒\nchevron.r.closed\t⦊\nchevron.r.double\t⟫\nceil.l\t⌈\nceil.r\t⌉\nfloor.l\t⌊\nfloor.r\t⌋\ncorner.l.t\t⌜\ncorner.l.b\t⌞\ncorner.r.t\t⌝\ncorner.r.b\t⌟\namp\t&\namp.inv\t⅋\nast.op\t∗\nast.op.o\t⊛\nast.basic\t*︎\nast.low\t⁎\nast.double\t⁑\nast.triple\t⁂\nast.square\t⧆\nat\t@\nbackslash\t\\\nbackslash.o\t⦸\nbackslash.not\t⧷\nco\t℅\ncolon\t:\ncolon.currency\t₡\ncolon.double\t∷\ncolon.tri\t⁝\ncolon.tri.op\t⫶\ncolon.eq\t≔\ncolon.double.eq\t⩴\ncomma\t,\ncomma.inv\t⸲\ncomma.rev\t⹁\ndagger\t†\ndagger.double\t‡\ndagger.triple\t⹋\ndagger.l\t⸶\ndagger.r\t⸷\ndagger.inv\t⸸\ndash.en\t–\ndash.em\t—\ndash.em.two\t⸺\ndash.em.three\t⸻\ndash.fig\t‒\ndash.colon\t∹\ndash.o\t⊝\ndash.wave\t〜\ndash.wave.double\t〰︎\ndot.op\t⋅\ndot.basic\t.\ndot.c\t·\ndot.o\t⊙\ndot.o.big\t⨀\ndot.square\t⊡\ndot.double\t¨\ndot.triple\t⃛\ndot.quad\t⃜\nexcl\t!\nexcl.double\t‼︎\nexcl.inv\t¡\nexcl.quest\t⁉︎\nquest\t?\nquest.double\t⁇\nquest.excl\t⁈\nquest.inv\t¿\ninterrobang\t‽\ninterrobang.inv\t⸘\nhash\t#︎\nhyph\t‐\nhyph.minus\t-\nhyph.nobreak\t‑\nhyph.point\t‧\nhyph.soft\t­\nnumero\t№\npercent\t%\npermille\t‰\npermyriad\t‱\npilcrow\t¶\npilcrow.rev\t⁋\nsection\t§\nsemi\t;\nsemi.inv\t⸵\nsemi.rev\t⁏\nslash\t/\nslash.o\t⊘\nslash.double\t⫽\nslash.triple\t⫻\nslash.big\t⧸\ndots.h.c\t⋯\ndots.h\t…\ndots.v\t⋮\ndots.down\t⋱\ndots.up\t⋰\ntilde.op\t∼\ntilde.basic\t~\ntilde.dot\t⩪\ntilde.eq\t≃\ntilde.eq.not\t≄\ntilde.eq.rev\t⋍\ntilde.equiv\t≅\ntilde.equiv.not\t≇\ntilde.nequiv\t≆\ntilde.not\t≁\ntilde.rev\t∽\ntilde.rev.equiv\t≌\ntilde.triple\t≋\nacute\t´\nacute.double\t˝\nbreve\t˘\ncaret\t‸\ncaron\tˇ\nhat\t^\ndiaer\t¨\ngrave\t`\nmacron\t¯\nquote.double\t\"\nquote.single\t'\nquote.l.double\t“\nquote.l.single\t‘\nquote.r.double\t”\nquote.r.single\t’\nquote.chevron.l.double\t«\nquote.chevron.l.single\t‹\nquote.chevron.r.double\t»\nquote.chevron.r.single\t›\nquote.high.double\t‟\nquote.high.single\t‛\nquote.low.double\t„\nquote.low.single\t‚\nprime\t′\nprime.rev\t‵\nprime.double\t″\nprime.double.rev\t‶\nprime.triple\t‴\nprime.triple.rev\t‷\nprime.quad\t⁗\nplus\t+\nplus.o\t⊕\nplus.o.l\t⨭\nplus.o.r\t⨮\nplus.o.arrow\t⟴\nplus.o.big\t⨁\nplus.dot\t∔\nplus.double\t⧺\nplus.minus\t±\nplus.square\t⊞\nplus.triangle\t⨹\nplus.triple\t⧻\nminus\t−\nminus.o\t⊖\nminus.dot\t∸\nminus.plus\t∓\nminus.square\t⊟\nminus.tilde\t≂\nminus.triangle\t⨺\ndiv\t÷\ndiv.o\t⨸\ndiv.slanted.o\t⦼\ntimes\t×\ntimes.big\t⨉\ntimes.o\t⊗\ntimes.o.l\t⨴\ntimes.o.r\t⨵\ntimes.o.hat\t⨶\ntimes.o.big\t⨂\ntimes.div\t⋇\ntimes.three.l\t⋋\ntimes.three.r\t⋌\ntimes.l\t⋉\ntimes.r\t⋊\ntimes.square\t⊠\ntimes.triangle\t⨻\nratio\t∶\neq\t=\neq.star\t≛\neq.o\t⊜\neq.colon\t≕\neq.dots\t≑\neq.dots.down\t≒\neq.dots.up\t≓\neq.def\t≝\neq.delta\t≜\neq.equi\t≚\neq.est\t≙\neq.gt\t⋝\neq.lt\t⋜\neq.m\t≞\neq.not\t≠\neq.prec\t⋞\neq.quest\t≟\neq.succ\t⋟\neq.triple\t≡\neq.triple.not\t≢\neq.quad\t≣\ngt\t>\ngt.o\t⧁\ngt.dot\t⋗\ngt.approx\t⪆\ngt.double\t≫\ngt.eq\t≥\ngt.eq.slant\t⩾\ngt.eq.lt\t⋛\ngt.eq.not\t≱\ngt.equiv\t≧\ngt.lt\t≷\ngt.lt.not\t≹\ngt.neq\t⪈\ngt.napprox\t⪊\ngt.nequiv\t≩\ngt.not\t≯\ngt.ntilde\t⋧\ngt.tilde\t≳\ngt.tilde.not\t≵\ngt.tri\t⊳\ngt.tri.eq\t⊵\ngt.tri.eq.not\t⋭\ngt.tri.not\t⋫\ngt.triple\t⋙\ngt.triple.nested\t⫸\nlt\t<\nlt.o\t⧀\nlt.dot\t⋖\nlt.approx\t⪅\nlt.double\t≪\nlt.eq\t≤\nlt.eq.slant\t⩽\nlt.eq.gt\t⋚\nlt.eq.not\t≰\nlt.equiv\t≦\nlt.gt\t≶\nlt.gt.not\t≸\nlt.neq\t⪇\nlt.napprox\t⪉\nlt.nequiv\t≨\nlt.not\t≮\nlt.ntilde\t⋦\nlt.tilde\t≲\nlt.tilde.not\t≴\nlt.tri\t⊲\nlt.tri.eq\t⊴\nlt.tri.eq.not\t⋬\nlt.tri.not\t⋪\nlt.triple\t⋘\nlt.triple.nested\t⫷\napprox\t≈\napprox.eq\t≊\napprox.not\t≉\nprec\t≺\nprec.approx\t⪷\nprec.curly.eq\t≼\nprec.curly.eq.not\t⋠\nprec.double\t⪻\nprec.eq\t⪯\nprec.equiv\t⪳\nprec.napprox\t⪹\nprec.neq\t⪱\nprec.nequiv\t⪵\nprec.not\t⊀\nprec.ntilde\t⋨\nprec.tilde\t≾\nsucc\t≻\nsucc.approx\t⪸\nsucc.curly.eq\t≽\nsucc.curly.eq.not\t⋡\nsucc.double\t⪼\nsucc.eq\t⪰\nsucc.equiv\t⪴\nsucc.napprox\t⪺\nsucc.neq\t⪲\nsucc.nequiv\t⪶\nsucc.not\t⊁\nsucc.ntilde\t⋩\nsucc.tilde\t≿\nequiv\t≡\nequiv.not\t≢\nsmt\t⪪\nsmt.eq\t⪬\nlat\t⪫\nlat.eq\t⪭\nprop\t∝\noriginal\t⊶\nimage\t⊷\nasymp\t≍\nasymp.not\t≭\nemptyset\t∅\nemptyset.arrow.r\t⦳\nemptyset.arrow.l\t⦴\nemptyset.bar\t⦱\nemptyset.circle\t⦲\nemptyset.rev\t⦰\nnothing\t∅\nnothing.arrow.r\t⦳\nnothing.arrow.l\t⦴\nnothing.bar\t⦱\nnothing.circle\t⦲\nnothing.rev\t⦰\nwithout\t∖\ncomplement\t∁\nin\t∈\nin.not\t∉\nin.rev\t∋\nin.rev.not\t∌\nin.rev.small\t∍\nin.small\t∊\nsubset\t⊂\nsubset.dot\t⪽\nsubset.double\t⋐\nsubset.eq\t⊆\nsubset.eq.not\t⊈\nsubset.eq.sq\t⊑\nsubset.eq.sq.not\t⋢\nsubset.neq\t⊊\nsubset.not\t⊄\nsubset.sq\t⊏\nsubset.sq.neq\t⋤\nsupset\t⊃\nsupset.dot\t⪾\nsupset.double\t⋑\nsupset.eq\t⊇\nsupset.eq.not\t⊉\nsupset.eq.sq\t⊒\nsupset.eq.sq.not\t⋣\nsupset.neq\t⊋\nsupset.not\t⊅\nsupset.sq\t⊐\nsupset.sq.neq\t⋥\nunion\t∪\nunion.arrow\t⊌\nunion.big\t⋃\nunion.dot\t⊍\nunion.dot.big\t⨃\nunion.double\t⋓\nunion.minus\t⩁\nunion.or\t⩅\nunion.plus\t⊎\nunion.plus.big\t⨄\nunion.sq\t⊔\nunion.sq.big\t⨆\nunion.sq.double\t⩏\ninter\t∩\ninter.and\t⩄\ninter.big\t⋂\ninter.dot\t⩀\ninter.double\t⋒\ninter.sq\t⊓\ninter.sq.big\t⨅\ninter.sq.double\t⩎\ninfinity\t∞\ninfinity.bar\t⧞\ninfinity.incomplete\t⧜\ninfinity.tie\t⧝\noo\t∞\npartial\t∂\ngradient\t∇\nnabla\t∇\nsum\t∑\nsum.integral\t⨋\nproduct\t∏\nproduct.co\t∐\nintegral\t∫\nintegral.arrow.hook\t⨗\nintegral.ccw\t⨑\nintegral.cont\t∮\nintegral.cont.ccw\t∳\nintegral.cont.cw\t∲\nintegral.cw\t∱\nintegral.dash\t⨍\nintegral.dash.double\t⨎\nintegral.double\t∬\nintegral.quad\t⨌\nintegral.inter\t⨙\nintegral.slash\t⨏\nintegral.square\t⨖\nintegral.surf\t∯\nintegral.times\t⨘\nintegral.triple\t∭\nintegral.union\t⨚\nintegral.vol\t∰\nlaplace\t∆\nforall\t∀\nexists\t∃\nexists.not\t∄\ntop\t⊤\nbot\t⊥\nnot\t¬\nand\t∧\nand.big\t⋀\nand.curly\t⋏\nand.dot\t⟑\nand.double\t⩓\nor\t∨\nor.big\t⋁\nor.curly\t⋎\nor.dot\t⟇\nor.double\t⩔\nxor\t⊕\nxor.big\t⨁\nmodels\t⊧\nforces\t⊩\nforces.not\t⊮\ntherefore\t∴\nbecause\t∵\nqed\t∎\nmapsto\t↦\nmapsto.long\t⟼\ncompose\t∘\ncompose.o\t⊚\nconvolve\t∗\nconvolve.o\t⊛\nmultimap\t⊸\nmultimap.double\t⧟\ntiny\t⧾\nminy\t⧿\ndivides\t∣\ndivides.not\t∤\ndivides.not.rev\t⫮\ndivides.struck\t⟊\nwreath\t≀\nangle\t∠\nangle.acute\t⦟\nangle.arc\t∡\nangle.arc.rev\t⦛\nangle.azimuth\t⍼\nangle.obtuse\t⦦\nangle.rev\t⦣\nangle.right\t∟\nangle.right.rev\t⯾\nangle.right.arc\t⊾\nangle.right.dot\t⦝\nangle.right.square\t⦜\nangle.s\t⦞\nangle.spatial\t⟀\nangle.spheric\t∢\nangle.spheric.rev\t⦠\nangle.spheric.t\t⦡\nangzarr\t⍼\nparallel\t∥\nparallel.struck\t⫲\nparallel.o\t⦷\nparallel.eq\t⋕\nparallel.equiv\t⩨\nparallel.not\t∦\nparallel.slanted.eq\t⧣\nparallel.slanted.eq.tilde\t⧤\nparallel.slanted.equiv\t⧥\nparallel.tilde\t⫳\nperp\t⟂\nperp.o\t⦹\nearth\t🜨\nearth.alt\t♁\njupiter\t♃\nmars\t♂︎\nmercury\t☿\nneptune\t♆\nneptune.alt\t⯉\nsaturn\t♄\nsun\t☉\nuranus\t⛢\nuranus.alt\t♅\nvenus\t♀︎\ndiameter\t⌀\ninterleave\t⫴\ninterleave.big\t⫼\ninterleave.struck\t⫵\njoin\t⨝\njoin.r\t⟖\njoin.l\t⟕\njoin.l.r\t⟗\nhourglass.stroked\t⧖\nhourglass.filled\t⧗\ndegree\t°\nsmash\t⨳\npower.standby\t⏻\npower.on\t⏽\npower.off\t⭘\npower.on.off\t⏼\npower.sleep\t⏾\nsmile\t⌣\nfrown\t⌢\nafghani\t؋\nbaht\t฿\nbitcoin\t₿\ncedi\t₵\ncent\t¢\ncurrency\t¤\ndollar\t$\ndong\t₫\ndorome\t߾\ndram\t֏\neuro\t€\nguarani\t₲\nhryvnia\t₴\nkip\t₭\nlari\t₾\nlira\t₺\nmanat\t₼\nnaira\t₦\npataca\t$\npeso\t$\npeso.philippine\t₱\npound\t£\nriel\t៛\nruble\t₽\nrupee.indian\t₹\nrupee.generic\t₨\nrupee.tamil\t௹\nrupee.wancho\t𞋿\nshekel\t₪\nsom\t⃀\ntaka\t৳\ntaman\t߿\ntenge\t₸\ntogrog\t₮\nwon\t₩\nyen\t¥\nyuan\t¥\nballot\t☐\nballot.cross\t☒\nballot.check\t☑︎\nballot.check.heavy\t🗹\ncheckmark\t✓\ncheckmark.light\t🗸\ncheckmark.heavy\t✔︎\ncrossmark\t✗\ncrossmark.heavy\t✘\nfloral\t❦\nfloral.l\t☙\nfloral.r\t❧\nrefmark\t※\ncc\t🅭\ncc.by\t🅯\ncc.nc\t🄏\ncc.nd\t⊜\ncc.public\t🅮\ncc.sa\t🄎\ncc.zero\t🄍\ncopyright\t©︎\ncopyright.sound\t℗\ncopyleft\t🄯\ntrademark\t™︎\ntrademark.registered\t®︎\ntrademark.service\t℠\nmaltese\t✠\nsuit.club.filled\t♣︎\nsuit.club.stroked\t♧\nsuit.diamond.filled\t♦︎\nsuit.diamond.stroked\t♢\nsuit.heart.filled\t♥︎\nsuit.heart.stroked\t♡\nsuit.spade.filled\t♠︎\nsuit.spade.stroked\t♤\nnote.up\t🎜\nnote.down\t🎝\nnote.whole\t𝅝\nnote.half\t𝅗𝅥\nnote.quarter\t𝅘𝅥\nnote.quarter.alt\t♩\nnote.eighth\t𝅘𝅥𝅮\nnote.eighth.alt\t♪\nnote.eighth.beamed\t♫\nnote.sixteenth\t𝅘𝅥𝅯\nnote.sixteenth.beamed\t♬\nnote.grace\t𝆕\nnote.grace.slash\t𝆔\nrest.whole\t𝄻\nrest.multiple\t𝄺\nrest.multiple.measure\t𝄩\nrest.half\t𝄼\nrest.quarter\t𝄽\nrest.eighth\t𝄾\nrest.sixteenth\t𝄿\nnatural\t♮\nnatural.t\t𝄮\nnatural.b\t𝄯\nflat\t♭\nflat.t\t𝄬\nflat.b\t𝄭\nflat.double\t𝄫\nflat.quarter\t𝄳\nsharp\t♯\nsharp.t\t𝄰\nsharp.b\t𝄱\nsharp.double\t𝄪\nsharp.quarter\t𝄲\nbullet\t•\nbullet.op\t∙\nbullet.o\t⦿\nbullet.stroked\t◦\nbullet.stroked.o\t⦾\nbullet.hole\t◘\nbullet.hyph\t⁃\nbullet.tri\t‣\nbullet.l\t⁌\nbullet.r\t⁍\ncircle.stroked\t○\ncircle.stroked.tiny\t∘\ncircle.stroked.small\t⚬\ncircle.stroked.big\t◯\ncircle.filled\t●\ncircle.filled.tiny\t⦁\ncircle.filled.small\t∙\ncircle.filled.big\t⬤\ncircle.dotted\t◌\nellipse.stroked.h\t⬭\nellipse.stroked.v\t⬯\nellipse.filled.h\t⬬\nellipse.filled.v\t⬮\ntriangle.stroked.t\t△\ntriangle.stroked.b\t▽\ntriangle.stroked.r\t▷\ntriangle.stroked.l\t◁\ntriangle.stroked.bl\t◺\ntriangle.stroked.br\t◿\ntriangle.stroked.tl\t◸\ntriangle.stroked.tr\t◹\ntriangle.stroked.small.t\t▵\ntriangle.stroked.small.b\t▿\ntriangle.stroked.small.r\t▹\ntriangle.stroked.small.l\t◃\ntriangle.stroked.rounded\t🛆\ntriangle.stroked.nested\t⟁\ntriangle.stroked.dot\t◬\ntriangle.filled.t\t▲\ntriangle.filled.b\t▼\ntriangle.filled.r\t▶︎\ntriangle.filled.l\t◀︎\ntriangle.filled.bl\t◣\ntriangle.filled.br\t◢\ntriangle.filled.tl\t◤\ntriangle.filled.tr\t◥\ntriangle.filled.small.t\t▴\ntriangle.filled.small.b\t▾\ntriangle.filled.small.r\t▸\ntriangle.filled.small.l\t◂\nsquare.stroked\t□\nsquare.stroked.tiny\t▫︎\nsquare.stroked.small\t◽︎\nsquare.stroked.medium\t◻︎\nsquare.stroked.big\t⬜︎\nsquare.stroked.dotted\t⬚\nsquare.stroked.rounded\t▢\nsquare.filled\t■\nsquare.filled.tiny\t▪︎\nsquare.filled.small\t◾︎\nsquare.filled.medium\t◼︎\nsquare.filled.big\t⬛︎\nrect.stroked.h\t▭\nrect.stroked.v\t▯\nrect.filled.h\t▬\nrect.filled.v\t▮\npenta.stroked\t⬠\npenta.filled\t⬟\nhexa.stroked\t⬡\nhexa.filled\t⬢\ndiamond.stroked\t◇\ndiamond.stroked.small\t⋄\ndiamond.stroked.medium\t⬦\ndiamond.stroked.dot\t⟐\ndiamond.filled\t◆\ndiamond.filled.medium\t⬥\ndiamond.filled.small\t⬩\nlozenge.stroked\t◊\nlozenge.stroked.small\t⬫\nlozenge.stroked.medium\t⬨\nlozenge.filled\t⧫\nlozenge.filled.small\t⬪\nlozenge.filled.medium\t⬧\nparallelogram.stroked\t▱\nparallelogram.filled\t▰\nstar.op\t⋆\nstar.stroked\t☆\nstar.filled\t★\narrow.r\t→\narrow.r.long.bar\t⟼\narrow.r.bar\t↦\narrow.r.curve\t⤷\narrow.r.turn\t⮎\narrow.r.dashed\t⇢\narrow.r.dotted\t⤑\narrow.r.double\t⇒\narrow.r.double.bar\t⤇\narrow.r.double.long\t⟹\narrow.r.double.long.bar\t⟾\narrow.r.double.not\t⇏\narrow.r.double.struck\t⤃\narrow.r.filled\t➡︎\narrow.r.hook\t↪︎\narrow.r.long\t⟶\narrow.r.long.squiggly\t⟿\narrow.r.loop\t↬\narrow.r.not\t↛\narrow.r.quad\t⭆\narrow.r.squiggly\t⇝\narrow.r.stop\t⇥\narrow.r.stroked\t⇨\narrow.r.struck\t⇸\narrow.r.dstruck\t⇻\narrow.r.tail\t↣\narrow.r.tail.struck\t⤔\narrow.r.tail.dstruck\t⤕\narrow.r.tilde\t⥲\narrow.r.triple\t⇛\narrow.r.twohead\t↠\narrow.r.twohead.bar\t⤅\narrow.r.twohead.struck\t⤀\narrow.r.twohead.dstruck\t⤁\narrow.r.twohead.tail\t⤖\narrow.r.twohead.tail.struck\t⤗\narrow.r.twohead.tail.dstruck\t⤘\narrow.r.open\t⇾\narrow.r.wave\t↝\narrow.l\t←\narrow.l.bar\t↤\narrow.l.curve\t⤶\narrow.l.turn\t⮌\narrow.l.dashed\t⇠\narrow.l.dotted\t⬸\narrow.l.double\t⇐\narrow.l.double.bar\t⤆\narrow.l.double.long\t⟸\narrow.l.double.long.bar\t⟽\narrow.l.double.not\t⇍\narrow.l.double.struck\t⤂\narrow.l.filled\t⬅︎\narrow.l.hook\t↩︎\narrow.l.long\t⟵\narrow.l.long.bar\t⟻\narrow.l.long.squiggly\t⬳\narrow.l.loop\t↫\narrow.l.not\t↚\narrow.l.quad\t⭅\narrow.l.squiggly\t⇜\narrow.l.stop\t⇤\narrow.l.stroked\t⇦\narrow.l.struck\t⇷\narrow.l.dstruck\t⇺\narrow.l.tail\t↢\narrow.l.tail.struck\t⬹\narrow.l.tail.dstruck\t⬺\narrow.l.tilde\t⭉\narrow.l.triple\t⇚\narrow.l.twohead\t↞\narrow.l.twohead.bar\t⬶\narrow.l.twohead.struck\t⬴\narrow.l.twohead.dstruck\t⬵\narrow.l.twohead.tail\t⬻\narrow.l.twohead.tail.struck\t⬼\narrow.l.twohead.tail.dstruck\t⬽\narrow.l.open\t⇽\narrow.l.wave\t↜\narrow.t\t↑\narrow.t.bar\t↥\narrow.t.curve\t⤴︎\narrow.t.turn\t⮍\narrow.t.dashed\t⇡\narrow.t.double\t⇑\narrow.t.filled\t⬆︎\narrow.t.quad\t⟰\narrow.t.stop\t⤒\narrow.t.stroked\t⇧\narrow.t.struck\t⤉\narrow.t.dstruck\t⇞\narrow.t.triple\t⤊\narrow.t.twohead\t↟\narrow.b\t↓\narrow.b.bar\t↧\narrow.b.curve\t⤵︎\narrow.b.turn\t⮏\narrow.b.dashed\t⇣\narrow.b.double\t⇓\narrow.b.filled\t⬇︎\narrow.b.quad\t⟱\narrow.b.stop\t⤓\narrow.b.stroked\t⇩\narrow.b.struck\t⤈\narrow.b.dstruck\t⇟\narrow.b.triple\t⤋\narrow.b.twohead\t↡\narrow.l.r\t↔︎\narrow.l.r.double\t⇔\narrow.l.r.double.long\t⟺\narrow.l.r.double.not\t⇎\narrow.l.r.double.struck\t⤄\narrow.l.r.filled\t⬌\narrow.l.r.long\t⟷\narrow.l.r.not\t↮\narrow.l.r.stroked\t⬄\narrow.l.r.struck\t⇹\narrow.l.r.dstruck\t⇼\narrow.l.r.open\t⇿\narrow.l.r.wave\t↭\narrow.t.b\t↕︎\narrow.t.b.double\t⇕\narrow.t.b.filled\t⬍\narrow.t.b.stroked\t⇳\narrow.tr\t↗︎\narrow.tr.double\t⇗\narrow.tr.filled\t⬈\narrow.tr.hook\t⤤\narrow.tr.stroked\t⬀\narrow.br\t↘︎\narrow.br.double\t⇘\narrow.br.filled\t⬊\narrow.br.hook\t⤥\narrow.br.stroked\t⬂\narrow.tl\t↖︎\narrow.tl.double\t⇖\narrow.tl.filled\t⬉\narrow.tl.hook\t⤣\narrow.tl.stroked\t⬁\narrow.bl\t↙︎\narrow.bl.double\t⇙\narrow.bl.filled\t⬋\narrow.bl.hook\t⤦\narrow.bl.stroked\t⬃\narrow.tl.br\t⤡\narrow.tr.bl\t⤢\narrow.ccw\t↺\narrow.ccw.half\t↶\narrow.cw\t↻\narrow.cw.half\t↷\narrow.zigzag\t↯\narrows.rr\t⇉\narrows.ll\t⇇\narrows.tt\t⇈\narrows.bb\t⇊\narrows.lr\t⇆\narrows.lr.stop\t↹\narrows.rl\t⇄\narrows.tb\t⇅\narrows.bt\t⇵\narrows.rrr\t⇶\narrows.lll\t⬱\narrowhead.t\t⌃\narrowhead.b\t⌄\nharpoon.rt\t⇀\nharpoon.rt.bar\t⥛\nharpoon.rt.stop\t⥓\nharpoon.rb\t⇁\nharpoon.rb.bar\t⥟\nharpoon.rb.stop\t⥗\nharpoon.lt\t↼\nharpoon.lt.bar\t⥚\nharpoon.lt.stop\t⥒\nharpoon.lb\t↽\nharpoon.lb.bar\t⥞\nharpoon.lb.stop\t⥖\nharpoon.tl\t↿\nharpoon.tl.bar\t⥠\nharpoon.tl.stop\t⥘\nharpoon.tr\t↾\nharpoon.tr.bar\t⥜\nharpoon.tr.stop\t⥔\nharpoon.bl\t⇃\nharpoon.bl.bar\t⥡\nharpoon.bl.stop\t⥙\nharpoon.br\t⇂\nharpoon.br.bar\t⥝\nharpoon.br.stop\t⥕\nharpoon.lt.rt\t⥎\nharpoon.lb.rb\t⥐\nharpoon.lb.rt\t⥋\nharpoon.lt.rb\t⥊\nharpoon.tl.bl\t⥑\nharpoon.tr.br\t⥏\nharpoon.tl.br\t⥍\nharpoon.tr.bl\t⥌\nharpoons.rtrb\t⥤\nharpoons.blbr\t⥥\nharpoons.bltr\t⥯\nharpoons.lbrb\t⥧\nharpoons.ltlb\t⥢\nharpoons.ltrb\t⇋\nharpoons.ltrt\t⥦\nharpoons.rblb\t⥩\nharpoons.rtlb\t⇌\nharpoons.rtlt\t⥨\nharpoons.tlbr\t⥮\nharpoons.tltr\t⥣\ntack.r\t⊢\ntack.r.not\t⊬\ntack.r.long\t⟝\ntack.r.short\t⊦\ntack.r.double\t⊨\ntack.r.double.not\t⊭\ntack.l\t⊣\ntack.l.long\t⟞\ntack.l.short\t⫞\ntack.l.double\t⫤\ntack.t\t⊥\ntack.t.big\t⟘\ntack.t.double\t⫫\ntack.t.short\t⫠\ntack.b\t⊤\ntack.b.big\t⟙\ntack.b.double\t⫪\ntack.b.short\t⫟\ntack.l.r\t⟛\nalpha\tα\nbeta\tβ\nbeta.alt\tϐ\nchi\tχ\ndelta\tδ\ndigamma\tϝ\nepsilon\tε\nepsilon.alt\tϵ\nepsilon.alt.rev\t϶\neta\tη\ngamma\tγ\niota\tι\niota.inv\t℩\nkappa\tκ\nkappa.alt\tϰ\nlambda\tλ\nmu\tμ\nnu\tν\nomega\tω\nomicron\tο\nphi\tφ\nphi.alt\tϕ\npi\tπ\npi.alt\tϖ\npsi\tψ\nrho\tρ\nrho.alt\tϱ\nsigma\tσ\nsigma.alt\tς\ntau\tτ\ntheta\tθ\ntheta.alt\tϑ\nupsilon\tυ\nxi\tξ\nzeta\tζ\nAlpha\tΑ\nBeta\tΒ\nChi\tΧ\nDelta\tΔ\nDigamma\tϜ\nEpsilon\tΕ\nEta\tΗ\nGamma\tΓ\nIota\tΙ\nKappa\tΚ\nLambda\tΛ\nMu\tΜ\nNu\tΝ\nOmega\tΩ\nOmega.inv\t℧\nOmicron\tΟ\nPhi\tΦ\nPi\tΠ\nPsi\tΨ\nRho\tΡ\nSigma\tΣ\nTau\tΤ\nTheta\tΘ\nTheta.alt\tϴ\nUpsilon\tΥ\nXi\tΞ\nZeta\tΖ\nsha\tш\nSha\tШ\naleph\tא\nbeth\tב\ngimel\tג\ndaleth\tד\nAA\t𝔸\nBB\t𝔹\nCC\tℂ\nDD\t𝔻\nEE\t𝔼\nFF\t𝔽\nGG\t𝔾\nHH\tℍ\nII\t𝕀\nJJ\t𝕁\nKK\t𝕂\nLL\t𝕃\nMM\t𝕄\nNN\tℕ\nOO\t𝕆\nPP\tℙ\nQQ\tℚ\nRR\tℝ\nSS\t𝕊\nTT\t𝕋\nUU\t𝕌\nVV\t𝕍\nWW\t𝕎\nXX\t𝕏\nYY\t𝕐\nZZ\tℤ\nangstrom\tÅ\nell\tℓ\nplanck\tħ\nRe\tℜ\nIm\tℑ\ndotless.i\tı\ndotless.j\tȷ\ndie.six\t⚅\ndie.five\t⚄\ndie.four\t⚃\ndie.three\t⚂\ndie.two\t⚁\ndie.one\t⚀\nerrorbar.square.stroked\t⧮\nerrorbar.square.filled\t⧯\nerrorbar.diamond.stroked\t⧰\nerrorbar.diamond.filled\t⧱\nerrorbar.circle.stroked\t⧲\nerrorbar.circle.filled\t⧳\ngender.female\t♀︎\ngender.female.double\t⚢\ngender.female.male\t⚤\ngender.intersex\t⚥\ngender.male\t♂︎\ngender.male.double\t⚣\ngender.male.female\t⚤\ngender.male.stroke\t⚦\ngender.male.stroke.t\t⚨\ngender.male.stroke.r\t⚩\ngender.neuter\t⚲\ngender.trans\t⚧︎"
+  let by-name = (:)
+  let by-value = (:)
+  for line in data.split("\n") {
+    let pair = line.split("\t")
+    let name = pair.at(0)
+    let value = pair.at(1)
+    by-name.insert(name, value)
+    if value not in by-value { by-value.insert(value, name) }
+  }
+  (by-name: by-name, by-value: by-value)
+}
+let typst-symbol-catalog() = load-typst-symbols().by-name
+let typst-symbol-values() = load-typst-symbols().by-value
 // END GENERATED TYPST SYMBOL CATALOG
 
 let math-symbol-prefix = "\u{E000}"
 let math-symbol-suffix = "\u{E001}"
 
 let symbol-by-name(name) = {
-  let value = typst-symbol-catalog.at(name, default: none)
+  let value = typst-symbol-catalog().at(name, default: none)
   if value == none { none } else { (name: name, value: value) }
 }
 
 let symbol-by-value(value) = {
-  let name = typst-symbol-values.at(value, default: none)
+  let name = typst-symbol-values().at(value, default: none)
   if name == none { none } else { (name: name, value: value) }
 }
 
@@ -3171,15 +1104,45 @@ let variable-symbols = (
 let variable-symbol-names = variable-symbols.pairs().map(((name, value)) => (value, name)).to-dict()
 let variable-symbol-name(symbol) = variable-symbol-names.at(symbol, default: none)
 
-let cas-functions = ("simplify", "diff", "integrate", "solve", "factor", "limit", "taylor")
-let rounding-functions = ("floor", "ceil", "round")
-let trigonometric-functions = ("sin", "cos", "tan")
-let inverse-trigonometric-functions = ("asin", "acos", "atan")
-let inverse-trigonometric-aliases = ("arcsin", "arccos", "arctan")
-let inverse-trigonometric-names = inverse-trigonometric-functions + inverse-trigonometric-aliases
-let math-functions = trigonometric-functions + inverse-trigonometric-names + ("atan2", "sqrt", "root", "abs", "ln", "log") + rounding-functions
-let structure-functions = ("vec", "matrix", "mat")
+let cas-functions = (
+  simplify: true,
+  diff: true,
+  integrate: true,
+  solve: true,
+  factor: true,
+  limit: true,
+  taylor: true,
+)
+let rounding-functions = (floor: true, ceil: true, round: true)
+let trigonometric-functions = (sin: true, cos: true, tan: true)
+let inverse-trigonometric-functions = (asin: true, acos: true, atan: true)
+let inverse-trigonometric-names = (
+  asin: true, acos: true, atan: true,
+  arcsin: true, arccos: true, arctan: true,
+)
+let math-functions = (
+  sin: true, cos: true, tan: true,
+  asin: true, acos: true, atan: true,
+  arcsin: true, arccos: true, arctan: true,
+  atan2: true, sqrt: true, root: true, abs: true, ln: true, log: true,
+  floor: true, ceil: true, round: true,
+)
+let structure-functions = (vec: true, matrix: true, mat: true)
 let source-functions = math-functions + cas-functions + structure-functions
+let digit-chars = ("0": true, "1": true, "2": true, "3": true, "4": true, "5": true, "6": true, "7": true, "8": true, "9": true)
+let ascii-letters = (
+  a: true, b: true, c: true, d: true, e: true, f: true, g: true, h: true, i: true,
+  j: true, k: true, l: true, m: true, n: true, o: true, p: true, q: true, r: true,
+  s: true, t: true, u: true, v: true, w: true, x: true, y: true, z: true,
+  A: true, B: true, C: true, D: true, E: true, F: true, G: true, H: true, I: true,
+  J: true, K: true, L: true, M: true, N: true, O: true, P: true, Q: true, R: true,
+  S: true, T: true, U: true, V: true, W: true, X: true, Y: true, Z: true,
+)
+let operator-tokens = (
+  "+": true, "-": true, "*": true, "/": true, "^": true,
+  "(": true, ")": true, ",": true, ";": true, "=": true, ":=": true,
+  "×": true, "|": true, "±": true, "∓": true,
+)
 let text-unit-prefix = "⟦"
 let text-unit-suffix = "⟧"
 
@@ -3200,23 +1163,21 @@ let text-unit(label) = {
 
 // Convert the supported subset of Typst math back into parser input, including
 // the builder's `:=` storage operator.
-let subscript-pattern = regex("^[\\p{L}0-9]+$")
-let variable-symbol-pattern = regex("^[\\p{L}°℃℉ℏ₂☉]+(?:_[\\p{L}0-9°℃℉ℏ₂☉]+)*$")
-let letters-pattern = regex("^[\\p{L}]+$")
-let number-pattern = regex("^(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
-let leading-zeros-pattern = regex("^0+")
-let leading-letter-pattern = regex("^\\p{L}")
-let name-pattern = regex("^[\\p{L}°℃℉ℏ₂☉][\\p{L}0-9°℃℉ℏ₂☉]*(?:_[\\p{L}0-9°℃℉ℏ₂☉]+)*$")
-let exponent-marker-pattern = regex("[eE]")
-let function-definition-pattern = regex("^\\s*([A-Za-z]+(?:_[A-Za-z0-9]+)*)\\s*\\(([^()]*)\\)\\s*:=\\s*(.+)$")
-let integer-pattern = regex("^[0-9]+$")
-let whitespace-pattern = regex("\\s+")
-let scientific-pattern = regex(
+let subscript-pattern() = regex("^[\\p{L}0-9]+$")
+let variable-symbol-pattern() = regex("^[\\p{L}°℃℉ℏ₂☉]+(?:_[\\p{L}0-9°℃℉ℏ₂☉]+)*$")
+let letters-pattern() = regex("^[\\p{L}]+$")
+let number-pattern() = regex("^(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
+let leading-zeros-pattern() = regex("^0+")
+let leading-letter-pattern() = regex("^\\p{L}")
+let name-pattern() = regex("^[\\p{L}°℃℉ℏ₂☉][\\p{L}0-9°℃℉ℏ₂☉]*(?:_[\\p{L}0-9°℃℉ℏ₂☉]+)*$")
+let function-definition-pattern() = regex("^\\s*([A-Za-z]+(?:_[A-Za-z0-9]+)*)\\s*\\(([^()]*)\\)\\s*:=\\s*(.+)$")
+let integer-pattern() = regex("^[0-9]+$")
+let whitespace-pattern() = regex("\\s+")
+let scientific-pattern() = regex(
       "^(?:([0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)\\*)?10\\^\\(?(-?[0-9]+)\\)?$",
     )
-let quoted-text-pattern = regex("\"([^\"]*)\"")
-let assignment-pattern = regex("^\\s*(?:\"([A-Za-z]+(?:_[A-Za-z0-9]+)*)\"|([A-Za-z]+(?:_[A-Za-z0-9]+)*))\\s*(:?=)\\s*(.+)$")
-let reset-name-pattern = regex("^[A-Za-z]+(?:_[A-Za-z0-9]+)*$")
+let quoted-text-pattern() = regex("\"([^\"]*)\"")
+let assignment-pattern() = regex("^\\s*(?:\"([A-Za-z]+(?:_[A-Za-z0-9]+)*)\"|([A-Za-z]+(?:_[A-Za-z0-9]+)*))\\s*(:?=)\\s*(.+)$")
 let source-space = [ ].func()
 let source-sequence = $a b$.body.func()
 // Only a sequence is a list of items. A lone `vec(...)` also has children, and
@@ -3225,7 +1186,7 @@ let math-items(value) = if value.func() == source-sequence { value.children } el
 let source-symbol = $alpha$.body.func()
 let source-equals = [#math.eq]
 let source-log = [log]
-let vector-point-pattern = regex("^\\p{Lu}( \\p{Lu})+$")
+let vector-point-pattern() = regex("^\\p{Lu}( \\p{Lu})+$")
 // Content carries source spans. Cache the spelling rules independently of
 // those spans so identical symbols in different equations share conversion.
 
@@ -3235,7 +1196,7 @@ let math-source-text(token, plain-text, symbol, preserve-text) = {
   }
   if (plain-text
     and preserve-text != false
-    and variable-symbol-pattern in token
+    and variable-symbol-pattern() in token
     and token not in source-functions
     and (preserve-text == true or resolve-unit(token) != none)) {
     return "\"" + token + "\""
@@ -3251,7 +1212,7 @@ let math-source-text(token, plain-text, symbol, preserve-text) = {
   else if token in ("°", "℃", "℉", "ℏ", "₂", "☉") { token }
   else if (symbol
     and resolve-unit(token) == none
-    and (symbol-by-value(token) != none or letters-pattern not in token)) {
+    and (symbol-by-value(token) != none or letters-pattern() not in token)) {
     normalized-symbol-value(token)
   }
   else { token }
@@ -3316,7 +1277,7 @@ let math-source(value, preserve-text, part: none) = {
     }
     let base = math-source(value.base, preserve-text)
     // Point names such as `arrow(A B)` form one vector name, `arrow_AB`.
-    if vector-point-pattern in base { base = base.replace(" ", "") }
+    if vector-point-pattern() in base { base = base.replace(" ", "") }
     return "arrow_" + base
   }
   if func == math.vec {
@@ -3349,7 +1310,7 @@ let math-source(value, preserve-text, part: none) = {
         and subscript.ends-with("\"")) {
         subscript = subscript.slice(1, subscript.len() - 1)
       }
-      if subscript-pattern not in subscript {
+      if subscript-pattern() not in subscript {
         panic("math-once calculate: variable subscripts must contain only letters or digits")
       }
       base += "_" + subscript
@@ -3399,24 +1360,511 @@ let input-source(source, preserve-text: false) = if type(source) == content and 
   source-string(source)
 }
 
+let native-number-pattern() = regex("^[0-9]+(?:\\.[0-9]+)?$")
+let ascii-ident-pattern() = regex("^[A-Za-z]+(?:_[A-Za-z0-9]+)*$")
+let ascii-sub-pattern() = regex("^[A-Za-z0-9]+$")
+let direct-math-symbols = variable-symbol-names + (
+  "≔": ":=",
+  "⋅": "*",
+  "∗": "*",
+  "÷": "/",
+  "−": "-",
+  "(": "(",
+  ")": ")",
+  ",": ",",
+  ";": ";",
+  "+": "+",
+  "-": "-",
+  "*": "*",
+  "×": "×",
+  "/": "/",
+  "^": "^",
+  "=": "=",
+  "|": "|",
+  "°": "°",
+)
+
+// Convert common Typst math bodies directly into normalized tokens in a single
+// iterative pass, avoiding recursive string serialization and regex tokenizing.
+// When `with-meta: true`, returns `(tokens, names, has-bar, eq-count, has-to,
+// has-struct, paren-depth)` so the runner skips a second scan.
+// Returns `none` for uncommon constructs so the full `math-source` + `tokenize`
+// pipeline handles them identically.
+let math-body-to-tokens(body, preserve-text, with-meta: false) = {
+  let tokens = ()
+  let names = ()
+  let has-bar = false
+  let eq-count = 0
+  let has-to = false
+  let has-struct = false
+  let paren-depth = 0
+  let bf0 = body.func()
+  let top-items = if bf0 == source-sequence { body.children } else { (body,) }
+  let stack = ()
+  for top-node in top-items {
+    let tf0 = top-node.func()
+    if tf0 == source-space { continue }
+    // Handle common leaf top-level nodes directly without entering the stack loop.
+    if tf0 == source-symbol {
+      let t = top-node.text
+      if t.len() == 1 and t in ascii-letters {
+        tokens.push(t)
+        if with-meta { names.push(t) }
+        continue
+      }
+      let mapped = direct-math-symbols.at(t, default: none)
+      if mapped == none {
+        t = t.trim()
+        if t == "" { continue }
+        if t.len() == 1 and t in ascii-letters {
+          tokens.push(t)
+          if with-meta { names.push(t) }
+          continue
+        }
+        mapped = direct-math-symbols.at(t, default: none)
+        if mapped == none { return none }
+      }
+      tokens.push(mapped)
+      if with-meta {
+        if mapped == "(" { paren-depth += 1 }
+        else if mapped == ")" { paren-depth -= 1 }
+        else if mapped == "=" { eq-count += 1 }
+        else if mapped == "|" { has-bar = true }
+        else if mapped == "°" or mapped.first() in ascii-letters { names.push(mapped) }
+      }
+      continue
+    }
+    if tf0 == text {
+      let t = top-node.text
+      if t == "" { continue }
+      let h = t.first()
+      if h not in digit-chars and h not in ascii-letters {
+        t = t.trim()
+        if t == "" { continue }
+        h = t.first()
+      } else {
+        let last = t.last()
+        if last not in digit-chars and last not in ascii-letters and last != "." {
+          t = t.trim()
+        }
+      }
+      if h in digit-chars {
+        let tl = t.len()
+        let ok = if tl == 1 { true }
+          else if tl == 2 { t.last() in digit-chars }
+          else {
+            let r1 = t.slice(1)
+            let c1 = r1.first()
+            if c1 == "." and r1.len() == 2 and t.last() in digit-chars { true }
+            else if c1 in digit-chars and r1.len() == 3 and r1.slice(1).first() == "." and t.last() in digit-chars { true }
+            else { native-number-pattern() in t }
+          }
+        if ok { tokens.push(t) } else { return none }
+      } else if h in ascii-letters {
+        let tl = t.len()
+        let ok = if tl == 1 { true }
+          else if tl == 2 { t.last() in ascii-letters }
+          else { ascii-ident-pattern() in t }
+        if not ok { return none }
+        if t in source-functions {
+          tokens.push(t)
+          if with-meta {
+            names.push(t)
+            if t == "vec" or t == "mat" or t == "matrix" { has-struct = true }
+          }
+        } else if preserve-text == true {
+          let q = "\"" + t + "\""
+          tokens.push(q)
+          if with-meta { names.push(q) }
+        } else if preserve-text == false and (tl == 1 or "_" in t or t not in typst-symbol-catalog()) {
+          tokens.push(t)
+          if with-meta {
+            names.push(t)
+            if t == "to" { has-to = true }
+          }
+        } else {
+          return none
+        }
+      } else {
+        return none
+      }
+      continue
+    }
+    if tf0 == math.attach {
+      if top-node.has("tr") or top-node.has("tl") or top-node.has("br") or top-node.has("bl") { return none }
+      let base = top-node.base
+      let bf = base.func()
+      if bf == source-symbol and not top-node.has("t") {
+        let bt = base.text
+        let bname = if bt.len() == 1 and bt in ascii-letters { bt } else { variable-symbol-names.at(bt.trim(), default: none) }
+        if bname == none { return none }
+        if top-node.has("b") {
+          let sub-node = top-node.b
+          let sf = sub-node.func()
+          if sf != text and sf != source-symbol { return none }
+          let st = sub-node.text
+          let sl = st.len()
+          let sok = if sf == text and sl == 1 { st in digit-chars or st in ascii-letters }
+            else if sf == text and sl == 2 { st.first() in digit-chars and st.last() in digit-chars }
+            else {
+              st = st.trim()
+              if sf == source-symbol { st = variable-symbol-names.at(st, default: st) }
+              let sl2 = st.len()
+              if sl2 == 1 { st in digit-chars or st in ascii-letters }
+              else if sl2 == 2 { st.first() in digit-chars and st.last() in digit-chars }
+              else { ascii-sub-pattern() in st }
+            }
+          if not sok { return none }
+          bname = bname + "_" + st
+        }
+        tokens.push(bname)
+        if with-meta { names.push(bname) }
+        continue
+      }
+    }
+    if tf0 == math.frac {
+      let n = top-node.num
+      let d = top-node.denom
+      let nf = n.func()
+      let df = d.func()
+      let ntok = if nf == source-symbol {
+        let bt = n.text
+        if bt.len() == 1 and bt in ascii-letters { bt } else { none }
+      } else if nf == math.attach and not n.has("tr") and not n.has("tl") and not n.has("br") and not n.has("bl") and not n.has("t") and n.has("b") and n.base.func() == source-symbol {
+        let bt = n.base.text
+        if bt.len() == 1 and bt in ascii-letters and n.b.func() == text {
+          let st = n.b.text
+          let sl = st.len()
+          if (sl == 1 and (st in digit-chars or st in ascii-letters)) or (sl == 2 and st.first() in digit-chars and st.last() in digit-chars) {
+            bt + "_" + st
+          } else { none }
+        } else { none }
+      } else { none }
+      let dtok = if ntok != none {
+        if df == source-symbol {
+          let bt = d.text
+          if bt.len() == 1 and bt in ascii-letters { bt } else { none }
+        } else if df == math.attach and not d.has("tr") and not d.has("tl") and not d.has("br") and not d.has("bl") and not d.has("t") and d.has("b") and d.base.func() == source-symbol {
+          let bt = d.base.text
+          if bt.len() == 1 and bt in ascii-letters and d.b.func() == text {
+            let st = d.b.text
+            let sl = st.len()
+            if (sl == 1 and (st in digit-chars or st in ascii-letters)) or (sl == 2 and st.first() in digit-chars and st.last() in digit-chars) {
+              bt + "_" + st
+            } else { none }
+          } else { none }
+        } else { none }
+      } else { none }
+      if ntok != none and dtok != none {
+        tokens.push("(")
+        tokens.push(ntok)
+        tokens.push(")")
+        tokens.push("/")
+        tokens.push("(")
+        tokens.push(dtok)
+        tokens.push(")")
+        if with-meta {
+          names.push(ntok)
+          names.push(dtok)
+        }
+        continue
+      }
+    }
+    stack.push(top-node)
+    while stack.len() > 0 {
+      let node = stack.pop()
+      if type(node) == str {
+        tokens.push(node)
+      } else {
+        let f = node.func()
+        if f == source-space {
+        } else if f == source-symbol {
+          let t = node.text
+          if t.len() == 1 and t in ascii-letters {
+            tokens.push(t)
+            if with-meta { names.push(t) }
+          } else {
+            let mapped = direct-math-symbols.at(t, default: none)
+            if mapped == none {
+              t = t.trim()
+              if t == "" { continue }
+              if t.len() == 1 and t in ascii-letters {
+                tokens.push(t)
+                if with-meta { names.push(t) }
+                continue
+              }
+              mapped = direct-math-symbols.at(t, default: none)
+              if mapped == none { return none }
+            }
+            tokens.push(mapped)
+            if with-meta {
+              if mapped == "(" { paren-depth += 1 }
+              else if mapped == ")" { paren-depth -= 1 }
+              else if mapped == "=" { eq-count += 1 }
+              else if mapped == "|" { has-bar = true }
+              else if mapped == "°" or mapped.first() in ascii-letters { names.push(mapped) }
+            }
+          }
+        } else if f == text {
+          let t = node.text
+          if t == "" { continue }
+          let h = t.first()
+          if h not in digit-chars and h not in ascii-letters {
+            t = t.trim()
+            if t == "" { continue }
+            h = t.first()
+          } else {
+            let last = t.last()
+            if last not in digit-chars and last not in ascii-letters and last != "." {
+              t = t.trim()
+            }
+          }
+          if h in digit-chars {
+            let tl = t.len()
+            let ok = if tl == 1 { true }
+              else if tl == 2 { t.last() in digit-chars }
+              else {
+                let r1 = t.slice(1)
+                let c1 = r1.first()
+                if c1 == "." and r1.len() == 2 and t.last() in digit-chars { true }
+                else if c1 in digit-chars and r1.len() == 3 and r1.slice(1).first() == "." and t.last() in digit-chars { true }
+                else { native-number-pattern() in t }
+              }
+            if ok { tokens.push(t) } else { return none }
+          } else if h in ascii-letters {
+            let tl = t.len()
+            let ok = if tl == 1 { true }
+              else if tl == 2 { t.last() in ascii-letters }
+              else { ascii-ident-pattern() in t }
+            if not ok { return none }
+            if t in source-functions {
+              tokens.push(t)
+              if with-meta {
+                names.push(t)
+                if t == "vec" or t == "mat" or t == "matrix" { has-struct = true }
+              }
+            } else if preserve-text == true {
+              let q = "\"" + t + "\""
+              tokens.push(q)
+              if with-meta { names.push(q) }
+            } else if preserve-text == false and (tl == 1 or "_" in t or t not in typst-symbol-catalog()) {
+              tokens.push(t)
+              if with-meta {
+                names.push(t)
+                if t == "to" { has-to = true }
+              }
+            } else {
+              return none
+            }
+          } else {
+            return none
+          }
+        } else if f == math.attach {
+          if node.has("tr") or node.has("tl") or node.has("br") or node.has("bl") { return none }
+          let base = node.base
+          let bf = base.func()
+          if node.has("b") and bf == math.op and base.text == source-log { return none }
+          if bf == source-symbol {
+            let bt = base.text
+            let bname = if bt.len() == 1 and bt in ascii-letters { bt } else { variable-symbol-names.at(bt.trim(), default: none) }
+            if bname == none { return none }
+            if node.has("b") {
+              let sub-node = node.b
+              let sf = sub-node.func()
+              if sf != text and sf != source-symbol { return none }
+              let st = sub-node.text
+              let sl = st.len()
+              let sok = if sf == text and sl == 1 { st in digit-chars or st in ascii-letters }
+                else if sf == text and sl == 2 { st.first() in digit-chars and st.last() in digit-chars }
+                else {
+                  st = st.trim()
+                  if sf == source-symbol { st = variable-symbol-names.at(st, default: st) }
+                  let sl2 = st.len()
+                  if sl2 == 1 { st in digit-chars or st in ascii-letters }
+                  else if sl2 == 2 { st.first() in digit-chars and st.last() in digit-chars }
+                  else { ascii-sub-pattern() in st }
+                }
+              if not sok { return none }
+              bname = bname + "_" + st
+            }
+            tokens.push(bname)
+            if with-meta { names.push(bname) }
+            if node.has("t") {
+              tokens.push("^")
+              tokens.push("(")
+              let tn = node.t
+              if tn.func() == text {
+                let tt = tn.text
+                let ttl = tt.len()
+                let tok = if ttl == 1 { tt in digit-chars }
+                  else if ttl == 2 { tt.first() in digit-chars and tt.last() in digit-chars }
+                  else {
+                    tt = tt.trim()
+                    let ttl2 = tt.len()
+                    if ttl2 == 1 { tt in digit-chars }
+                    else if ttl2 == 2 { tt.first() in digit-chars and tt.last() in digit-chars }
+                    else { ttl2 > 0 and tt.first() in digit-chars and native-number-pattern() in tt }
+                  }
+                if tok {
+                  tokens.push(tt)
+                  tokens.push(")")
+                } else {
+                  stack.push(")")
+                  stack.push(tn)
+                }
+              } else {
+                stack.push(")")
+                stack.push(tn)
+              }
+            }
+          } else if bf == text and not node.has("b") and node.has("t") {
+            let bt = base.text
+            let btl = bt.len()
+            let bok = if btl == 1 { bt in digit-chars }
+              else if btl == 2 { bt.first() in digit-chars and bt.last() in digit-chars }
+              else {
+                bt = bt.trim()
+                let btl2 = bt.len()
+                if btl2 == 1 { bt in digit-chars }
+                else if btl2 == 2 { bt.first() in digit-chars and bt.last() in digit-chars }
+                else { btl2 > 0 and bt.first() in digit-chars and native-number-pattern() in bt }
+              }
+            if not bok { return none }
+            tokens.push(bt)
+            tokens.push("^")
+            tokens.push("(")
+            let tn = node.t
+            if tn.func() == text {
+              let tt = tn.text
+              let ttl = tt.len()
+              let tok = if ttl == 1 { tt in digit-chars }
+                else if ttl == 2 { tt.first() in digit-chars and tt.last() in digit-chars }
+                else {
+                  tt = tt.trim()
+                  let ttl2 = tt.len()
+                  if ttl2 == 1 { tt in digit-chars }
+                  else if ttl2 == 2 { tt.first() in digit-chars and tt.last() in digit-chars }
+                  else { ttl2 > 0 and tt.first() in digit-chars and native-number-pattern() in tt }
+                }
+              if tok {
+                tokens.push(tt)
+                tokens.push(")")
+              } else {
+                stack.push(")")
+                stack.push(tn)
+              }
+            } else {
+              stack.push(")")
+              stack.push(tn)
+            }
+          } else if bf == math.lr and not node.has("b") and node.has("t") {
+            stack.push(")")
+            stack.push(node.t)
+            stack.push("(")
+            stack.push("^")
+            stack.push(base)
+          } else {
+            return none
+          }
+        } else if f == source-sequence {
+          let children = node.children
+          let k = children.len() - 1
+          while k >= 0 {
+            let child = children.at(k)
+            if child.func() != source-space { stack.push(child) }
+            k -= 1
+          }
+        } else if f == math.frac {
+          tokens.push("(")
+          stack.push(")")
+          stack.push(node.denom)
+          stack.push("(")
+          stack.push("/")
+          stack.push(")")
+          stack.push(node.num)
+        } else if f == math.root {
+          if node.has("index") {
+            tokens.push("root")
+            tokens.push("(")
+            if with-meta { names.push("root") }
+            stack.push(")")
+            stack.push(node.radicand)
+            stack.push(",")
+            stack.push(node.index)
+          } else {
+            tokens.push("sqrt")
+            tokens.push("(")
+            if with-meta { names.push("sqrt") }
+            stack.push(")")
+            stack.push(node.radicand)
+          }
+        } else if f == math.lr {
+          let inner = node.body
+          if inner.func() == source-sequence {
+            let parts = inner.children
+            if parts.len() >= 3 {
+              let left = parts.first()
+              if left.has("text") {
+                let lt = left.text.trim()
+                if lt == "⌊" or lt == "⌈" { return none }
+              }
+            }
+            let k = parts.len() - 1
+            while k >= 0 {
+              let child = parts.at(k)
+              if child.func() != source-space { stack.push(child) }
+              k -= 1
+            }
+          } else {
+            stack.push(inner)
+          }
+        } else if f == math.op {
+          if node.text.func() == text {
+            let op-name = node.text.text.trim()
+            if op-name in source-functions {
+              tokens.push(op-name)
+              if with-meta { names.push(op-name) }
+            } else { return none }
+          } else {
+            return none
+          }
+        } else {
+          return none
+        }
+      }
+    }
+  }
+  if tokens.len() == 0 { return none }
+  if with-meta { (tokens, names, has-bar, eq-count, has-to, has-struct, paren-depth) } else { tokens }
+}
+
 // Regexes are compiled once here; building one costs about 1.6 ms per call.
 let tokenize-name = "[\\p{L}°℃℉ℏ₂☉][\\p{L}0-9°℃℉ℏ₂☉]*(?:_[\\p{L}0-9°℃℉ℏ₂☉]+)*"
 let tokenize-symbolic = "⟦[^⟦⟧]+⟧"
 let tokenize-math-symbol = math-symbol-prefix + "[^" + math-symbol-prefix + math-symbol-suffix + "]+" + math-symbol-suffix
 let tokenize-dotted-name = "[A-Za-z][A-Za-z0-9]*(?:\\.[A-Za-z0-9]+)+"
 let tokenize-raw-symbol = "[\\p{S}\\p{P}]\\p{M}*"
-let tokenize-pattern = regex("(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?|" + tokenize-symbolic + "|" + tokenize-math-symbol + "|\"" + tokenize-name + "\"|" + tokenize-dotted-name + "|" + tokenize-name + "|:=|[=(),;+*/^+\\-]|" + tokenize-raw-symbol)
-let tokenize-raw-only = regex("^" + tokenize-raw-symbol + "$")
+let tokenize-pattern() = regex("(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?|" + tokenize-symbolic + "|" + tokenize-math-symbol + "|\"" + tokenize-name + "\"|" + tokenize-dotted-name + "|" + tokenize-name + "|:=|[=(),;+*/^+\\-]|" + tokenize-raw-symbol)
+let tokenize-raw-only() = regex("^" + tokenize-raw-symbol + "$")
 // Cache symbol normalization by token rather than by the entire expression.
 let normalized-token(token) = {
-  let entry = typst-symbol-catalog.at(token, default: none)
-  if (token.starts-with(math-symbol-prefix) and token.ends-with(math-symbol-suffix)) {
-    token
-  } else if entry != none and token not in variable-symbols and resolve-unit(token) == none and token not in source-functions {
-    normalized-symbol(token, value: entry)
-  } else if (tokenize-raw-only in token
-    and resolve-unit(token) == none
-    and token not in ("=", "(", ")", ",", ";", "+", "-", "*", "×", "/", "^", "|")) {
+  if token in operator-tokens { return token }
+  let head = token.first()
+  if head in digit-chars { return token }
+  if head == "\"" and token.len() >= 2 and token.ends-with("\"") { return token }
+  if head == text-unit-prefix and token.len() >= 2 and token.ends-with(text-unit-suffix) { return token }
+  if head == math-symbol-prefix and token.ends-with(math-symbol-suffix) { return token }
+  if head in ascii-letters {
+    if (token.len() == 1 or "_" in token or token in variable-symbols
+      or token in source-functions or token in units) {
+      return token
+    }
+    if resolve-unit(token) != none { return token }
+    let entry = typst-symbol-catalog().at(token, default: none)
+    return if entry != none { normalized-symbol(token, value: entry) } else { token }
+  }
+  if token in units or resolve-unit(token) != none { return token }
+  if tokenize-raw-only() in token {
     normalized-symbol-value(token)
   } else {
     token
@@ -3425,11 +1873,11 @@ let normalized-token(token) = {
 
 // The ASCII subset avoids building the Unicode matcher's large scratch space
 // for ordinary equations. Non-ASCII input keeps the complete tokenizer.
-let non-ascii-pattern = regex("[^\\x00-\\x7f]")
+let non-ascii-pattern() = regex("[^\\x00-\\x7f]")
 let ascii-token-name = "[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*"
-let ascii-tokenize-pattern = regex("(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?|\"" + ascii-token-name + "\"|" + tokenize-dotted-name + "|" + ascii-token-name + "|:=|[[:punct:]]")
+let ascii-tokenize-pattern() = regex("(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?|\"" + ascii-token-name + "\"|" + tokenize-dotted-name + "|" + ascii-token-name + "|:=|[[:punct:]]")
 
-let token-matches(source) = source.matches(if non-ascii-pattern in source { tokenize-pattern } else { ascii-tokenize-pattern })
+let token-matches(source) = source.matches(if non-ascii-pattern() in source { tokenize-pattern() } else { ascii-tokenize-pattern() })
 
 let tokenize(source) = {
   let tokens = ()
@@ -3448,145 +1896,218 @@ let tokenize(source) = {
   tokens
 }
 
-let is-number(token) = number-pattern in token
+let is-number(token) = if token.len() == 0 {
+  false
+} else {
+  let head = token.first()
+  if head in digit-chars { true } else if head == "." { token.len() > 1 and number-pattern() in token } else { false }
+}
+let is-whole-number(token) = token.len() > 0 and token.first() in digit-chars and "." not in token and "e" not in token and "E" not in token
+let is-name(token) = if token.len() == 0 or token in operator-tokens {
+  false
+} else {
+  let head = token.first()
+  if head in ascii-letters {
+    "." not in token
+  } else if head in digit-chars or head == "\"" or head == text-unit-prefix or head == math-symbol-prefix or head == "." {
+    false
+  } else {
+    name-pattern() in token
+  }
+}
+
 // Count written decimal places, including trailing zeros and scientific notation.
 let input-decimal-places(token) = {
+  if "e" not in token and "E" not in token {
+    let dot = token.position(".")
+    return if dot == none { 0 } else { token.len() - dot - 1 }
+  }
   let parts = token.replace("E", "e").split("e")
   let mantissa = parts.first()
-  let places = if "." in mantissa { mantissa.split(".").last().len() } else { 0 }
+  let dot = mantissa.position(".")
+  let places = if dot == none { 0 } else { mantissa.len() - dot - 1 }
   let exponent = if parts.len() > 1 { int(parts.last()) } else { 0 }
   calc.max(0, places - exponent)
 }
 
-let whole-number-pattern = regex("^[0-9]+$")
-let multiplication-operators = ("*", "×", "/")
+let multiplication-operators = ("*": true, "×": true, "/": true)
+let unary-preceding-tokens = (
+  "(": true, "+": true, "-": true, ",": true, ";": true, "=": true,
+  "*": true, "×": true, "/": true,
+)
 
-// Drop the numeric literals that describe the formula rather than a measured
-// input, so both automatic precision modes count only the remaining tokens:
-// - every literal inside an exponent, including parenthesized ones such as
-//   `s^(2)`, because powers describe the operation or unit;
-// - whole-number factors such as the `1` and `3` in `1/3 * m * L^2` or the `2`
-//   in `2 x`, because formula constants are exact. A whole number followed by a
-//   unit, such as `12 "m"`, is a measurement, and one that is added,
-//   subtracted, or stands alone, such as in `1 + 3.456`, still counts.
-let precision-tokens(tokens, scope: (:), aliases: (:), unloaded: ()) = {
-  let is-unit-token(token) = ((token.len() >= 2 and token.starts-with("\"") and token.ends-with("\""))
-    or (token.starts-with(text-unit-prefix) and token.ends-with(text-unit-suffix))
-    or (name-pattern in token and token not in scope and token not in unloaded
-      and resolve-unit-with-aliases(token, aliases: aliases) != none))
-  let exact-factor(index) = {
-    let after = index + 1
-    if after < tokens.len() and is-unit-token(tokens.at(after)) { return false }
-    // Look through unary signs and parentheses around the literal alone, as
-    // in `(1)/(3)`, `x / (-2)`, or `-(2) * v`.
-    let before = index - 1
-    while before >= 0 {
-      let token = tokens.at(before)
-      if token in ("+", "-") and (before == 0 or tokens.at(before - 1) in ("(", "+", "-", ",", ";", "=", ..multiplication-operators)) {
-        before -= 1
-      } else if token == "(" and after < tokens.len() and tokens.at(after) == ")" {
-        // A function argument such as the `30` in `sin(30)` is an input.
-        if before > 0 and name-pattern in tokens.at(before - 1) { return false }
-        before -= 1
-        after += 1
-      } else {
-        break
-      }
+let precision-is-unit-token(token, scope, aliases, unloaded) = (
+  (token.len() >= 2 and token.starts-with("\"") and token.ends-with("\""))
+  or (token.starts-with(text-unit-prefix) and token.ends-with(text-unit-suffix))
+  or (is-name(token) and token not in scope and token not in unloaded
+    and resolve-unit-with-aliases(token, aliases: aliases) != none)
+)
+
+let precision-exact-factor(tokens, index, scope, aliases, unloaded) = {
+  let after = index + 1
+  if after < tokens.len() and precision-is-unit-token(tokens.at(after), scope, aliases, unloaded) { return false }
+  // Look through unary signs and parentheses around the literal alone, as
+  // in `(1)/(3)`, `x / (-2)`, or `-(2) * v`.
+  let before = index - 1
+  while before >= 0 {
+    let token = tokens.at(before)
+    if (token == "+" or token == "-") and (before == 0 or tokens.at(before - 1) in unary-preceding-tokens) {
+      before -= 1
+    } else if token == "(" and after < tokens.len() and tokens.at(after) == ")" {
+      // A function argument such as the `30` in `sin(30)` is an input.
+      if before > 0 and is-name(tokens.at(before - 1)) { return false }
+      before -= 1
+      after += 1
+    } else {
+      break
     }
-    // A whole number times or per a unit is a measurement too: `(12) m`,
-    // `( 3 ) * m` from a stored function body, `3 / s`, `12 * (m^2)`, or
-    // `"kg" * 3`. A unit after another value belongs to that value, so the 12
-    // in `1.5 m * 12` is a count.
-    if after < tokens.len() and is-unit-token(tokens.at(after)) { return false }
-    if after + 1 < tokens.len() and tokens.at(after) in multiplication-operators {
-      let operand = after + 1
-      while operand < tokens.len() and tokens.at(operand) == "(" { operand += 1 }
-      if operand < tokens.len() and is-unit-token(tokens.at(operand)) { return false }
+  }
+  // A whole number times or per a unit is a measurement too: `(12) m`,
+  // `( 3 ) * m` from a stored function body, `3 / s`, `12 * (m^2)`, or
+  // `"kg" * 3`. A unit after another value belongs to that value, so the 12
+  // in `1.5 m * 12` is a count.
+  if after < tokens.len() and precision-is-unit-token(tokens.at(after), scope, aliases, unloaded) { return false }
+  if after + 1 < tokens.len() and tokens.at(after) in multiplication-operators {
+    let operand = after + 1
+    while operand < tokens.len() and tokens.at(operand) == "(" { operand += 1 }
+    if operand < tokens.len() and precision-is-unit-token(tokens.at(operand), scope, aliases, unloaded) { return false }
+  }
+  if before >= 1 and tokens.at(before) in multiplication-operators {
+    let unit-index = before - 1
+    while unit-index >= 0 and tokens.at(unit-index) == ")" { unit-index -= 1 }
+    // Step over the unit's power, as in `m^2`, `m^(2)`, or `m^-2`.
+    let probe = unit-index
+    while probe >= 0 {
+      let pt = tokens.at(probe)
+      if is-number(pt) or pt == "(" or pt == "+" or pt == "-" { probe -= 1 } else { break }
     }
-    if before >= 1 and tokens.at(before) in multiplication-operators {
-      let unit-index = before - 1
+    if probe >= 1 and probe < unit-index and tokens.at(probe) == "^" {
+      unit-index = probe - 1
       while unit-index >= 0 and tokens.at(unit-index) == ")" { unit-index -= 1 }
-      // Step over the unit's power, as in `m^2`, `m^(2)`, or `m^-2`.
-      let probe = unit-index
-      while probe >= 0 and (number-pattern in tokens.at(probe) or tokens.at(probe) in ("(", "+", "-")) { probe -= 1 }
-      if probe >= 1 and probe < unit-index and tokens.at(probe) == "^" {
-        unit-index = probe - 1
-        while unit-index >= 0 and tokens.at(unit-index) == ")" { unit-index -= 1 }
-      }
-      if unit-index >= 0 and is-unit-token(tokens.at(unit-index)) {
-        let previous = unit-index - 1
-        while previous >= 0 and tokens.at(previous) == "(" { previous -= 1 }
-        let owned = (previous >= 0 and (number-pattern in tokens.at(previous) or tokens.at(previous) == ")"
-          or (name-pattern in tokens.at(previous) and not is-unit-token(tokens.at(previous)))))
-        if not owned { return false }
-      }
     }
-    if before >= 0 and tokens.at(before) in multiplication-operators { return true }
-    if after >= tokens.len() { return false }
-    let next = tokens.at(after)
-    // Implicit multiplication: `2 x`, `3 (x + 1)`, or `1/(3 m)`.
-    (next in multiplication-operators or next == "("
-      or (name-pattern in next and not is-unit-token(next)))
-  }
-  let kept = ()
-  let exponent-end = -1
-  for (index, token) in tokens.enumerate() {
-    if token == "^" and index >= exponent-end {
-      let next = index + 1
-      while next < tokens.len() and tokens.at(next) in ("+", "-") { next += 1 }
-      // A function exponent such as `abs(2)` includes its argument list.
-      if next + 1 < tokens.len() and leading-letter-pattern in tokens.at(next) and tokens.at(next + 1) == "(" { next += 1 }
-      if next < tokens.len() and tokens.at(next) == "(" {
-        let depth = 0
-        while next < tokens.len() {
-          if tokens.at(next) == "(" { depth += 1 }
-          if tokens.at(next) == ")" { depth -= 1 }
-          if depth == 0 { break }
-          next += 1
-        }
-      }
-      exponent-end = next + 1
-      continue
+    if unit-index >= 0 and precision-is-unit-token(tokens.at(unit-index), scope, aliases, unloaded) {
+      let previous = unit-index - 1
+      while previous >= 0 and tokens.at(previous) == "(" { previous -= 1 }
+      let owned = (previous >= 0 and (is-number(tokens.at(previous)) or tokens.at(previous) == ")"
+        or (is-name(tokens.at(previous)) and not precision-is-unit-token(tokens.at(previous), scope, aliases, unloaded))))
+      if not owned { return false }
     }
-    if index < exponent-end and (number-pattern in token) { continue }
-    if whole-number-pattern in token and exact-factor(index) { continue }
-    kept.push(token)
   }
-  kept
+  if before >= 0 and tokens.at(before) in multiplication-operators { return true }
+  if after >= tokens.len() { return false }
+  let next = tokens.at(after)
+  // Implicit multiplication: `2 x`, `3 (x + 1)`, or `1/(3 m)`.
+  (next in multiplication-operators or next == "("
+    or (is-name(next) and not precision-is-unit-token(next, scope, aliases, unloaded)))
 }
 
 // Leading zeros are placeholders; written trailing zeros express precision.
 let input-significant-digits(token) = {
+  if "e" not in token and "E" not in token and not token.starts-with("0") and not token.starts-with(".") {
+    return if "." in token { token.len() - 1 } else { token.len() }
+  }
   let mantissa = token.replace("E", "e").split("e").first().replace(".", "")
-  let meaningful = mantissa.replace(leading-zeros-pattern, "")
+  let meaningful = mantissa.replace(leading-zeros-pattern(), "")
   calc.max(1, meaningful.len())
 }
 
-// Both results are stored even when the caller selected a fixed precision,
-// since a later equation can use either precision mode.
-let input-precision(tokens, scope) = {
-  let places = ()
-  let significant = ()
-  for token in tokens {
-    if number-pattern in token {
-      places.push(input-decimal-places(token))
-      significant.push(input-significant-digits(token))
-    } else if token in scope {
-      let item = scope.at(token)
-      if type(item) in (int, float, decimal) {
-        places.push(input-decimal-places(str(item)))
-        significant.push(input-significant-digits(str(calc.abs(item))))
-      } else if type(item) == dictionary and "exact" in item and not item.at("exact-constant", default: false) {
-        places.push(if "input-digits" in item { item.input-digits }
-          else if "digits" in item { item.digits }
-          else { input-decimal-places(str(item.exact)) })
-        significant.push(if "input-significant-digits" in item { item.input-significant-digits }
-          else { input-significant-digits(str(calc.abs(item.exact))) })
+// Compute both automatic precision modes in a single pass, skipping numeric
+// literals inside exponents and exact whole-number formula constants.
+let calculate-input-precision(tokens, scope, aliases, unloaded, prepared-scope: none) = {
+  let active-scope = if prepared-scope != none { prepared-scope } else { scope }
+  let use-prepared = prepared-scope != none
+  let min-places = none
+  let min-sig = none
+  let exponent-end = -1
+  let index = 0
+  let count = tokens.len()
+  while index < count {
+    let token = tokens.at(index)
+    if token == "^" and index >= exponent-end {
+      let next = index + 1
+      while next < count and (tokens.at(next) == "+" or tokens.at(next) == "-") { next += 1 }
+      // A function exponent such as `abs(2)` includes its argument list.
+      if next + 1 < count and tokens.at(next + 1) == "(" and (tokens.at(next).first() in ascii-letters or leading-letter-pattern() in tokens.at(next)) {
+        next += 1
+      }
+      if next < count and tokens.at(next) == "(" {
+        let depth = 0
+        while next < count {
+          let t = tokens.at(next)
+          if t == "(" { depth += 1 }
+          else if t == ")" {
+            depth -= 1
+            if depth == 0 { break }
+          }
+          next += 1
+        }
+      }
+      exponent-end = next + 1
+      index += 1
+      continue
+    }
+    let head = token.first()
+    if head in digit-chars or (head == "." and token.len() > 1 and number-pattern() in token) {
+      if index < exponent-end {
+        index += 1
+        continue
+      }
+      let has-dot = "." in token
+      let has-exp = "e" in token or "E" in token
+      if not has-dot and not has-exp {
+        let prev-tok = if index > 0 { tokens.at(index - 1) } else { none }
+        let next-tok = if index + 1 < count { tokens.at(index + 1) } else { none }
+        let trivially-not-exact = (
+          (index == 0
+            or (prev-tok == "(" and next-tok != ")")
+            or ((prev-tok == "+" or prev-tok == "-") and index >= 2 and tokens.at(index - 2) not in unary-preceding-tokens))
+          and (next-tok == none or next-tok == "+" or next-tok == "-" or next-tok == "^" or next-tok == "," or next-tok == ")"))
+        if not trivially-not-exact and precision-exact-factor(tokens, index, active-scope, aliases, unloaded) {
+          index += 1
+          continue
+        }
+      }
+      let p = if not has-exp {
+        if not has-dot { 0 } else { token.len() - token.position(".") - 1 }
+      } else {
+        input-decimal-places(token)
+      }
+      let s = if not has-exp and head != "0" and head != "." {
+        if has-dot { token.len() - 1 } else { token.len() }
+      } else {
+        input-significant-digits(token)
+      }
+      if min-places == none or p < min-places { min-places = p }
+      if min-sig == none or s < min-sig { min-sig = s }
+    } else if token in active-scope {
+      if use-prepared {
+        let item = prepared-scope.at(token)
+        let p = item.in-d
+        let s = item.in-s
+        if p != none and (min-places == none or p < min-places) { min-places = p }
+        if s != none and (min-sig == none or s < min-sig) { min-sig = s }
+      } else {
+        let item = scope.at(token)
+        if type(item) in (int, float, decimal) {
+          let p = input-decimal-places(str(item))
+          let s = input-significant-digits(str(calc.abs(item)))
+          if min-places == none or p < min-places { min-places = p }
+          if min-sig == none or s < min-sig { min-sig = s }
+        } else if type(item) == dictionary and "exact" in item and not item.at("exact-constant", default: false) {
+          let p = if "input-digits" in item { item.input-digits }
+            else if "digits" in item { item.digits }
+            else { input-decimal-places(str(item.exact)) }
+          let s = if "input-significant-digits" in item { item.input-significant-digits }
+            else { input-significant-digits(str(calc.abs(item.exact))) }
+          if min-places == none or p < min-places { min-places = p }
+          if min-sig == none or s < min-sig { min-sig = s }
+        }
       }
     }
+    index += 1
   }
-  (if places.len() == 0 { 4 } else { calc.min(..places) },
-    if significant.len() == 0 { 4 } else { calc.min(..significant) })
+  (if min-places == none { 4 } else { min-places },
+    if min-sig == none { 4 } else { min-sig })
 }
 
 let valid-auto-digits(auto-digits) = auto-digits in ("decimal", "significant")
@@ -3610,7 +2131,6 @@ let automatic-precision(digits, auto-digits) = {
   if digits == auto and auto-digits == "significant" { (significant: auto) } else { digits }
 }
 
-let is-name(token) = name-pattern in token
 let is-quoted-unit(token) = token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2
 let quoted-unit-name(token) = token.slice(1, token.len() - 1)
 let is-text-unit(token) = token.starts-with(text-unit-prefix) and token.ends-with(text-unit-suffix) and token.len() >= 2
@@ -3622,7 +2142,7 @@ let unit-display-name(name) = if name.ends-with("ohm") and resolve-unit(name) !=
   name
 }
 let multiplication-atom(token) = (
-  number-pattern in token or name-pattern in token
+  is-number(token) or is-name(token)
   or (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2)
   or (token.starts-with(text-unit-prefix) and token.ends-with(text-unit-suffix) and token.len() >= 2)
 )
@@ -3634,7 +2154,26 @@ let add-implicit-multiplication(tokens) = {
   let previous = none
   let previous-can-end = false
   for token in tokens {
-    let atom = multiplication-atom(token)
+    let atom = if token in operator-tokens {
+      false
+    } else {
+      let head = token.first()
+      if head in digit-chars {
+        true
+      } else if head in ascii-letters {
+        "." not in token
+      } else if head == "\"" {
+        token.len() >= 2 and token.ends-with("\"")
+      } else if head == text-unit-prefix {
+        token.len() >= 2 and token.ends-with(text-unit-suffix)
+      } else if head == "." {
+        token.len() > 1 and number-pattern() in token
+      } else if head == math-symbol-prefix {
+        false
+      } else {
+        name-pattern() in token
+      }
+    }
     if (previous-can-end and (atom or token == "(")
       and not (token == "(" and previous in source-functions)) {
       result.push("*")
@@ -3646,7 +2185,10 @@ let add-implicit-multiplication(tokens) = {
   result
 }
 
-let degree-tokens = ("deg", "degree", "degrees", "°", "\"deg\"", "\"degree\"", "\"degrees\"", "\"°\"")
+let degree-tokens = (
+  deg: true, degree: true, degrees: true, "°": true,
+  "\"deg\"": true, "\"degree\"": true, "\"degrees\"": true, "\"°\"": true,
+)
 let is-degree-token(token, scope: (:), aliases: (:)) = {
   if token not in degree-tokens { return false }
   let name = if token.starts-with("\"") { quoted-unit-name(token) } else { token }
@@ -3687,9 +2229,9 @@ let absolute-value-tokens(tokens) = {
   if depth == 0 { result } else { none }
 }
 
-let rendered-operator-names = cas-functions + inverse-trigonometric-names + ("atan2",)
-let point-name-pattern = regex("^[A-Z]{2,}$")
-let plain-display-number-pattern = regex("^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)$")
+let rendered-operator-names = cas-functions + inverse-trigonometric-names + (atan2: true)
+let point-name-pattern() = regex("^[A-Z]{2,}$")
+let plain-display-number-pattern() = regex("^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)$")
 
 // Rewrite `log(x, b)` as `log _ (b) (x)` so the base renders as a subscript.
 let subscript-log-tokens(tokens) = {
@@ -3737,36 +2279,105 @@ let subscript-log-tokens(tokens) = {
   result
 }
 
+// Memoized unit tokenizer with an O(1) fast path for single catalog units.
+let unit-tokens-of(unit) = {
+  if unit in units { return (unit,) }
+  if (" " not in unit and "/" not in unit and "*" not in unit and "^" not in unit
+    and "(" not in unit and "\"" not in unit and text-unit-prefix not in unit
+    and resolve-unit(unit) != none) {
+    (unit,)
+  } else {
+    tokenize(unit)
+  }
+}
+
+// Extract only the variable names from `scope` that appear in `tokens` so
+// `render-tokens` never hashes full result dictionaries.
+let render-scope-names(tokens, scope) = {
+  if scope.len() == 0 { return (:) }
+  let names = (:)
+  for token in tokens {
+    if token in scope and token not in names {
+      names.insert(token, true)
+    }
+  }
+  names
+}
+
+// Pre-allocated math content atoms shared across native rendering.
+let sym-dot = source-symbol("⋅")
+let sym-plus = source-symbol("+")
+let sym-minus = source-symbol("−")
+let sym-times = source-symbol("×")
+let sym-eq = source-symbol("=")
+let sym-lparen = source-symbol("(")
+let sym-rparen = source-symbol(")")
+let math-space = [ ]
+let eq-sep = h(0.25em) + math.eq + h(0.25em)
+let unit-space = h(0.2em)
+let native-infix-ops = (
+  "*": sym-dot,
+  "+": sym-plus,
+  "-": sym-minus,
+  "×": sym-times,
+  "=": sym-eq,
+)
+
 // These atoms have exactly the same content trees as their math source, so
-// common products do not need to invoke the math source compiler.
-let native-number-pattern = regex("^[0-9]+(?:\\.[0-9]+)?$")
+// common equations do not need to invoke the math source compiler.
+let is-native-number(token) = (
+  token.len() > 0
+  and token.first() in digit-chars
+  and not token.ends-with(".")
+  and "e" not in token
+  and "E" not in token
+)
+let native-math-fns = (
+  sqrt: none,
+  sin: math.sin,
+  cos: math.cos,
+  tan: math.tan,
+  ln: math.ln,
+)
 let native-variable-part(part) = if part in variable-symbols {
   source-symbol(variable-symbols.at(part))
-} else if part.len() == 1 and number-pattern not in part {
+} else if part.len() == 1 and part not in digit-chars {
   source-symbol(part)
 } else { text(part) }
 let native-variable(token) = {
-  let parts = token.split("_")
-  if parts.len() > 2 or parts.any(part => number-pattern in part and exponent-marker-pattern in part) { return none }
-  if parts.len() == 2 {
-    return math.attach(native-variable-part(parts.first()), b: native-variable-part(parts.last()))
+  if "_" not in token {
+    return if token in variable-symbols { source-symbol(variable-symbols.at(token)) } else { text(token) }
   }
-  if token in variable-symbols { source-symbol(variable-symbols.at(token)) } else { text(token) }
+  let parts = token.split("_")
+  if parts.len() > 2 { return none }
+  let p0 = parts.at(0)
+  let p1 = parts.at(1)
+  if ("e" in p0 or "E" in p0) and number-pattern() in p0 { return none }
+  if ("e" in p1 or "E" in p1) and number-pattern() in p1 { return none }
+  let c0 = if p0.len() == 1 and p0 not in digit-chars { source-symbol(p0) }
+    else if p0 in variable-symbols { source-symbol(variable-symbols.at(p0)) }
+    else { text(p0) }
+  let c1 = if p1.len() == 1 and p1 not in digit-chars { source-symbol(p1) }
+    else if p1 in variable-symbols { source-symbol(variable-symbols.at(p1)) }
+    else { text(p1) }
+  math.attach(c0, b: c1)
 }
 let native-atom(token, variable, alias) = {
-  if native-number-pattern in token { return text(token) }
-  if token == "*" { return source-symbol("⋅") }
+  if is-native-number(token) { return text(token) }
+  if token == "*" { return sym-dot }
   if token in degree-tokens or token in source-functions or token.starts-with("arrow_") { return none }
   if is-quoted-unit(token) {
     let name = quoted-unit-name(token)
-    if resolve-unit(name) == none { return none }
-    return math.upright(text(unit-display-name(name)))
+    if name not in units and (name.len() < 2 or "_" in name or resolve-unit(name) == none) { return none }
+    return math.upright(text(if name.ends-with("ohm") { name.slice(0, name.len() - 3) + "Ω" } else { name }))
   }
-  if name-pattern not in token { return none }
+  if not is-name(token) { return none }
   if alias { return math.upright(text(token)) }
   if variable { return native-variable(token) }
-  if token in ("meter", "metre") { return math.upright(text("m")) }
-  if resolve-unit(token) != none { return math.upright(text(unit-display-name(token))) }
+  if token == "meter" or token == "metre" { return math.upright(text("m")) }
+  if token in units or (token.len() >= 2 and "_" not in token and resolve-unit(token) != none) {
+    return math.upright(text(if token.ends-with("ohm") { token.slice(0, token.len() - 3) + "Ω" } else { token }))
+  }
   native-variable(token)
 }
 
@@ -3774,46 +2385,410 @@ let native-power(base, exponent) = if base.func() == math.attach {
   math.attach(base.base, b: base.b, t: exponent)
 } else { math.attach(base, t: exponent) }
 
+// Compact item tags: 0=op, 1=atom, 2=group (lazy lr: content=none, extra=inner),
+// 3=powed, 4=dived, 5=pow, 6=div.
+let native-reduce-items(items, has-pow, has-div) = {
+  let count = items.len()
+  if count == 0 { return none }
+  if count == 1 {
+    let it = items.first()
+    return if it.at(0) == 2 { math.lr(sym-lparen + it.at(2) + sym-rparen) } else { it.at(1) }
+  }
+  let current = items
+  // Pass 1: bind powers `^`.
+  if has-pow {
+    let after-pow = ()
+    let i = 0
+    while i < count {
+      let item = current.at(i)
+      if item.at(0) == 5 {
+        if after-pow.len() == 0 or i + 1 >= count { return none }
+        if i + 2 < count and current.at(i + 2).at(0) == 5 { return none }
+        let base-item = after-pow.pop()
+        let exp-item = current.at(i + 1)
+        let bk = base-item.at(0)
+        let ek = exp-item.at(0)
+        if bk != 1 and bk != 2 { return none }
+        if ek != 2 and not (ek == 1 and not exp-item.at(2)) { return none }
+        let base-content = if bk == 2 { math.lr(sym-lparen + base-item.at(2) + sym-rparen) } else { base-item.at(1) }
+        let exp-content = if ek == 2 { exp-item.at(2) } else { exp-item.at(1) }
+        after-pow.push((3, native-power(base-content, exp-content), false))
+        i += 2
+      } else {
+        after-pow.push(item)
+        i += 1
+      }
+    }
+    current = after-pow
+    count = current.len()
+    if count == 1 {
+      let it = current.first()
+      return if it.at(0) == 2 { math.lr(sym-lparen + it.at(2) + sym-rparen) } else { it.at(1) }
+    }
+  }
+  // Pass 2: bind fractions `/`.
+  if has-div {
+    let after-div = ()
+    let i = 0
+    while i < count {
+      let item = current.at(i)
+      if item.at(0) == 6 {
+        if after-div.len() == 0 or i + 1 >= count { return none }
+        if i + 2 < count and current.at(i + 2).at(0) == 6 { return none }
+        let num-item = after-div.pop()
+        let den-item = current.at(i + 1)
+        let nk = num-item.at(0)
+        let dk = den-item.at(0)
+        if nk != 1 and nk != 2 and nk != 3 { return none }
+        if dk != 1 and dk != 2 and dk != 3 { return none }
+        let num-content = if nk == 2 { num-item.at(2) } else { num-item.at(1) }
+        let den-content = if dk == 2 { den-item.at(2) } else { den-item.at(1) }
+        after-div.push((4, math.frac(num-content, den-content), false))
+        i += 2
+      } else {
+        after-div.push(item)
+        i += 1
+      }
+    }
+    current = after-div
+    count = current.len()
+    if count == 1 {
+      let it = current.first()
+      return if it.at(0) == 2 { math.lr(sym-lparen + it.at(2) + sym-rparen) } else { it.at(1) }
+    }
+  }
+  // Pass 3: join sequence with math spaces except after glued prefixes.
+  let first = current.first()
+  let body = if first.at(0) == 2 { math.lr(sym-lparen + first.at(2) + sym-rparen) } else { first.at(1) }
+  let prev-glued = first.at(0) == 0 and first.at(2) == true
+  let j = 1
+  while j < count {
+    let cur = current.at(j)
+    if not prev-glued { body += math-space }
+    body += if cur.at(0) == 2 { math.lr(sym-lparen + cur.at(2) + sym-rparen) } else { cur.at(1) }
+    prev-glued = cur.at(0) == 0 and cur.at(2) == true
+    j += 1
+  }
+  body
+}
+
+let native-render-tokens(tokens, scope, aliases) = {
+  let count = tokens.len()
+  if count == 0 { return none }
+  let has-aliases = aliases.len() > 0
+  let has-scope = scope.len() > 0
+  let items = ()
+  let has-pow = false
+  let has-div = false
+  let stack = ()
+  let index = 0
+  while index < count {
+    let token = tokens.at(index)
+    let op = native-infix-ops.at(token, default: none)
+    if op != none {
+      items.push((0, op, false))
+      index += 1
+    } else if token == "(" {
+      stack.push((none, items, has-pow, has-div))
+      items = ()
+      has-pow = false
+      has-div = false
+      index += 1
+    } else if token == ")" {
+      if stack.len() == 0 { return none }
+      let ic = items.len()
+      let inner = if ic == 1 {
+        let only = items.first()
+        if only.at(0) == 2 { math.lr(sym-lparen + only.at(2) + sym-rparen) } else { only.at(1) }
+      } else if not has-pow and not has-div and ic > 1 {
+        let first = items.first()
+        let b = if first.at(0) == 2 { math.lr(sym-lparen + first.at(2) + sym-rparen) } else { first.at(1) }
+        let prev-glued = first.at(0) == 0 and first.at(2) == true
+        let j = 1
+        while j < ic {
+          let cur = items.at(j)
+          if not prev-glued { b += math-space }
+          b += if cur.at(0) == 2 { math.lr(sym-lparen + cur.at(2) + sym-rparen) } else { cur.at(1) }
+          prev-glued = cur.at(0) == 0 and cur.at(2) == true
+          j += 1
+        }
+        b
+      } else {
+        native-reduce-items(items, has-pow, has-div)
+      }
+      if inner == none { return none }
+      let (fn-name, parent-items, parent-pow, parent-div) = stack.pop()
+      if fn-name == none {
+        parent-items.push((2, none, inner))
+      } else if fn-name == "sqrt" {
+        parent-items.push((1, math.sqrt(inner), false))
+      } else {
+        let wrapped = math.lr(sym-lparen + inner + sym-rparen)
+        let fn-sym = native-math-fns.at(fn-name)
+        if index + 1 < count and tokens.at(index + 1) == "^" {
+          parent-items.push((0, fn-sym, true))
+          parent-items.push((1, wrapped, false))
+        } else {
+          parent-items.push((1, fn-sym + wrapped, false))
+        }
+      }
+      items = parent-items
+      has-pow = parent-pow
+      has-div = parent-div
+      index += 1
+    } else if token == "^" {
+      let bound = false
+      if items.len() > 0 {
+        let bk = items.last().at(0)
+        if bk == 1 or bk == 2 {
+          if (index + 3 < count and tokens.at(index + 1) == "(" and tokens.at(index + 3) == ")"
+            and not (index + 4 < count and tokens.at(index + 4) == "^")) {
+            let et = tokens.at(index + 2)
+            if et.first() in digit-chars and not et.ends-with(".") and "e" not in et and "E" not in et {
+              let base-item = items.pop()
+              let base-c = if bk == 2 { math.lr(sym-lparen + base-item.at(2) + sym-rparen) } else { base-item.at(1) }
+              items.push((3, native-power(base-c, text(et)), false))
+              index += 4
+              bound = true
+            }
+          } else if (index + 1 < count and not (index + 2 < count and tokens.at(index + 2) == "^")) {
+            let et = tokens.at(index + 1)
+            if et.first() in digit-chars and not et.ends-with(".") and "e" not in et and "E" not in et {
+              let base-item = items.pop()
+              let base-c = if bk == 2 { math.lr(sym-lparen + base-item.at(2) + sym-rparen) } else { base-item.at(1) }
+              items.push((3, native-power(base-c, text(et)), false))
+              index += 2
+              bound = true
+            }
+          }
+        }
+      }
+      if not bound {
+        items.push((5, none, false))
+        has-pow = true
+        index += 1
+      }
+    } else if token == "/" {
+      items.push((6, none, false))
+      has-div = true
+      index += 1
+    } else if token in native-math-fns and index + 1 < count and tokens.at(index + 1) == "(" {
+      stack.push((token, items, has-pow, has-div))
+      items = ()
+      has-pow = false
+      has-div = false
+      index += 2
+    } else {
+      let head = token.first()
+      if head in digit-chars {
+        if not token.ends-with(".") and "e" not in token and "E" not in token {
+          items.push((1, text(token), false))
+          index += 1
+        } else {
+          return none
+        }
+      } else if head in ascii-letters {
+        if ("." in token or token in degree-tokens or token in source-functions
+          or token.starts-with("arrow_")) { return none }
+        let has-sub = "_" in token
+        let atom = if has-aliases and token in aliases {
+          math.upright(text(token))
+        } else if has-scope and token in scope {
+          if not has-sub {
+            if token in variable-symbols { source-symbol(variable-symbols.at(token)) } else { text(token) }
+          } else if token.len() >= 3 and token.slice(1).first() == "_" {
+            let sub = token.slice(2)
+            if "_" not in sub and sub.first() in digit-chars and "e" not in sub and "E" not in sub {
+              math.attach(source-symbol(head), b: text(sub))
+            } else { native-variable(token) }
+          } else { native-variable(token) }
+        } else if token == "meter" or token == "metre" {
+          math.upright(text("m"))
+        } else if token in units or (token.len() >= 2 and not has-sub and resolve-unit(token) != none) {
+          math.upright(text(if token.ends-with("ohm") { token.slice(0, token.len() - 3) + "Ω" } else { token }))
+        } else if not has-sub {
+          if token in variable-symbols { source-symbol(variable-symbols.at(token)) } else { text(token) }
+        } else if token.len() >= 3 and token.slice(1).first() == "_" {
+          let sub = token.slice(2)
+          if "_" not in sub and sub.first() in digit-chars and "e" not in sub and "E" not in sub {
+            math.attach(source-symbol(head), b: text(sub))
+          } else { native-variable(token) }
+        } else {
+          native-variable(token)
+        }
+        if atom == none { return none }
+        items.push((1, atom, has-sub))
+        index += 1
+      } else if head == "\"" and token.len() >= 2 and token.ends-with("\"") and token not in degree-tokens {
+        let uname = token.slice(1, token.len() - 1)
+        if uname in units or (uname.len() >= 2 and "_" not in uname and resolve-unit(uname) != none) {
+          items.push((1, math.upright(text(if uname.ends-with("ohm") { uname.slice(0, uname.len() - 3) + "Ω" } else { uname })), false))
+          index += 1
+        } else {
+          return none
+        }
+      } else if token.len() > 1 and (head == "-" or head == "\u{2212}") {
+        let rest = if head == "-" { token.slice(1) } else { token.slice(3) }
+        if rest.len() == 0 or rest.first() not in digit-chars or rest.ends-with(".") or "e" in rest or "E" in rest { return none }
+        items.push((0, sym-minus, true))
+        items.push((1, text(rest), false))
+        index += 1
+      } else {
+        let atom = native-atom(token, has-scope and token in scope, has-aliases and token in aliases)
+        if atom == none { return none }
+        items.push((1, atom, "_" in token))
+        index += 1
+      }
+    }
+  }
+  if stack.len() != 0 { return none }
+  let ic = items.len()
+  if not has-pow and not has-div and ic > 0 {
+    let first = items.first()
+    let body = if first.at(0) == 2 { math.lr(sym-lparen + first.at(2) + sym-rparen) } else { first.at(1) }
+    if ic == 1 { return body }
+    let prev-glued = first.at(0) == 0 and first.at(2) == true
+    let j = 1
+    while j < ic {
+      let cur = items.at(j)
+      if not prev-glued { body += math-space }
+      body += if cur.at(0) == 2 { math.lr(sym-lparen + cur.at(2) + sym-rparen) } else { cur.at(1) }
+      prev-glued = cur.at(0) == 0 and cur.at(2) == true
+      j += 1
+    }
+    return body
+  }
+  native-reduce-items(items, has-pow, has-div)
+}
+
 let render-tokens(tokens, scope: (:), aliases: (:)) = {
-  if tokens.len() == 1 and native-number-pattern in tokens.first() {
-    return text(tokens.first())
-  }
-  if tokens.len() == 1 and plain-display-number-pattern in tokens.first() {
-    return eval(tokens.first(), mode: "math").body
-  }
-  if (tokens.len() == 3 and tokens.at(1) in ("/", "^")
-    and not (tokens.at(1) == "^" and "_" in tokens.last())) {
-    let left = native-atom(tokens.first(), tokens.first() in scope, tokens.first() in aliases)
-    let right = native-atom(tokens.last(), tokens.last() in scope, tokens.last() in aliases)
-    if left != none and right != none {
-      return if tokens.at(1) == "/" { math.frac(left, right) } else { native-power(left, right) }
+  let count = tokens.len()
+  if count > 0 {
+    // Fast flat path: single pass without stack/tuple allocations for
+    // expressions that contain no parentheses, powers, fractions, or functions.
+    if "(" not in tokens and "/" not in tokens and "^" not in tokens {
+      let has-aliases = aliases.len() > 0
+      let has-scope = scope.len() > 0
+      let body = none
+      let flat = true
+      let index = 0
+      while index < count {
+        let token = tokens.at(index)
+        let piece = native-infix-ops.at(token, default: none)
+        if piece == none {
+          let head = token.first()
+          if head in digit-chars {
+            if not token.ends-with(".") and "e" not in token and "E" not in token {
+              piece = text(token)
+            } else {
+              flat = false
+              break
+            }
+          } else if head in ascii-letters {
+            if ("." in token or token in degree-tokens or token in source-functions
+              or token.starts-with("arrow_")) {
+              flat = false
+              break
+            }
+            let has-sub = "_" in token
+            if has-aliases and token in aliases {
+              piece = math.upright(text(token))
+            } else if has-scope and token in scope {
+              piece = if not has-sub {
+                if token in variable-symbols { source-symbol(variable-symbols.at(token)) } else { text(token) }
+              } else if token.len() >= 3 and token.slice(1).first() == "_" {
+                let sub = token.slice(2)
+                if "_" not in sub and sub.first() in digit-chars and "e" not in sub and "E" not in sub {
+                  math.attach(source-symbol(head), b: text(sub))
+                } else { native-variable(token) }
+              } else { native-variable(token) }
+            } else if token == "meter" or token == "metre" {
+              piece = math.upright(text("m"))
+            } else if token in units or (token.len() >= 2 and not has-sub and resolve-unit(token) != none) {
+              piece = math.upright(text(if token.ends-with("ohm") {
+                token.slice(0, token.len() - 3) + "Ω"
+              } else { token }))
+            } else if not has-sub {
+              piece = if token in variable-symbols { source-symbol(variable-symbols.at(token)) } else { text(token) }
+            } else if token.len() >= 3 and token.slice(1).first() == "_" {
+              let sub = token.slice(2)
+              if "_" not in sub and sub.first() in digit-chars and "e" not in sub and "E" not in sub {
+                piece = math.attach(source-symbol(head), b: text(sub))
+              } else { piece = native-variable(token) }
+            } else {
+              piece = native-variable(token)
+            }
+          } else if head == "\"" and token.len() >= 2 and token.ends-with("\"") and token not in degree-tokens {
+            let uname = token.slice(1, token.len() - 1)
+            if uname in units or (uname.len() >= 2 and "_" not in uname and resolve-unit(uname) != none) {
+              piece = math.upright(text(if uname.ends-with("ohm") { uname.slice(0, uname.len() - 3) + "Ω" } else { uname }))
+            } else {
+              flat = false
+              break
+            }
+          } else if token == ")" {
+            flat = false
+            break
+          } else if token.len() > 1 and (head == "-" or head == "\u{2212}") {
+            let rest = if head == "-" { token.slice(1) } else { token.slice(3) }
+            if rest.len() > 0 and rest.first() in digit-chars and not rest.ends-with(".") and "e" not in rest and "E" not in rest {
+              piece = sym-minus + text(rest)
+            } else {
+              flat = false
+              break
+            }
+          } else {
+            piece = native-atom(token, has-scope and token in scope, has-aliases and token in aliases)
+          }
+        }
+        if piece == none {
+          flat = false
+          break
+        }
+        body = if body == none { piece } else { body + math-space + piece }
+        index += 1
+      }
+      if flat and body != none { return body }
+    }
+    if count == 7 and aliases.len() == 0 and tokens.at(0) == "(" and tokens.at(2) == ")" and tokens.at(3) == "/" and tokens.at(4) == "(" and tokens.at(6) == ")" {
+      let t1 = tokens.at(1)
+      let t5 = tokens.at(5)
+      let h1 = t1.first()
+      let h5 = t5.first()
+      if (h1 in ascii-letters and h5 in ascii-letters
+        and "." not in t1 and "." not in t5
+        and t1 not in degree-tokens and t5 not in degree-tokens
+        and t1 not in source-functions and t5 not in source-functions
+        and not t1.starts-with("arrow_") and not t5.starts-with("arrow_")) {
+        let a1 = if t1.len() >= 3 and t1.slice(1).first() == "_" and t1 not in units {
+          let sub = t1.slice(2)
+          if "_" not in sub and sub.first() in digit-chars and "e" not in sub and "E" not in sub {
+            math.attach(source-symbol(h1), b: text(sub))
+          } else { none }
+        } else if "_" not in t1 and t1 in scope {
+          if t1 in variable-symbols { source-symbol(variable-symbols.at(t1)) } else { text(t1) }
+        } else { none }
+        let a5 = if a1 != none {
+          if t5.len() >= 3 and t5.slice(1).first() == "_" and t5 not in units {
+            let sub = t5.slice(2)
+            if "_" not in sub and sub.first() in digit-chars and "e" not in sub and "E" not in sub {
+              math.attach(source-symbol(h5), b: text(sub))
+            } else { none }
+          } else if "_" not in t5 and t5 in scope {
+            if t5 in variable-symbols { source-symbol(variable-symbols.at(t5)) } else { text(t5) }
+          } else { none }
+        } else { none }
+        if a1 != none and a5 != none { return math.frac(a1, a5) }
+      }
+    }
+    if count == 1 and plain-display-number-pattern() in tokens.first() {
+      return eval(tokens.first(), mode: "math").body
+    }
+    if count > 1 {
+      let native = native-render-tokens(tokens, scope, aliases)
+      if native != none { return native }
     }
   }
-  if (tokens.len() == 5 and tokens.at(1) == "/" and tokens.at(3) == "^"
-    and "_" not in tokens.last()) {
-    let atoms = ()
-    for index in (0, 2, 4) {
-      let token = tokens.at(index)
-      atoms.push(native-atom(token, token in scope, token in aliases))
-    }
-    if atoms.all(atom => atom != none) {
-      return math.frac(atoms.first(), native-power(atoms.at(1), atoms.last()))
-    }
-  }
-  if tokens.len() == 1 {
-    let token = tokens.first()
-    let atom = native-atom(token, token in scope, token in aliases)
-    if atom != none { return atom }
-  }
-  let native = []
-  let simple = true
-  for (index, token) in tokens.enumerate() {
-    let atom = native-atom(token, token in scope, token in aliases)
-    if atom == none { simple = false; break }
-    if index > 0 { native += [ ] }
-    native += atom
-  }
-  if simple and tokens.len() > 0 { return native }
   // Give magnitudes real paired delimiters so they scale with column vectors.
   // Leave unpaired/infix bars (such as a conditional) untouched.
   let absolute = absolute-value-tokens(tokens)
@@ -3835,7 +2810,7 @@ let render-tokens(tokens, scope: (:), aliases: (:)) = {
     let parts = token.split("_")
     let render-part(part) = if part in variable-symbols {
       part
-    } else if part.len() == 1 or (number-pattern in part) {
+    } else if part.len() == 1 or (number-pattern() in part) {
       part
     } else {
       "\"" + part + "\""
@@ -3876,7 +2851,7 @@ let render-tokens(tokens, scope: (:), aliases: (:)) = {
       } else {
         "upright(\"" + unit-display-name(name) + "\")"
       }
-    } else if (name-pattern in token) {
+    } else if (name-pattern() in token) {
       if (token in rendered-operator-names
         and index + 1 < tokens.len()
         and tokens.at(index + 1) == "(") {
@@ -3891,7 +2866,7 @@ let render-tokens(tokens, scope: (:), aliases: (:)) = {
         let name = token.slice(6)
         let parts = name.split("_")
         // Draw point names such as `AB` as italic letters under one arrow.
-        if point-name-pattern in parts.first() and parts.first() not in variable-symbols {
+        if point-name-pattern() in parts.first() and parts.first() not in variable-symbols {
           let points = parts.first().clusters().join(" ")
           let rest = parts.slice(1)
           "arrow(" + points + ")" + if rest.len() > 0 { "_" + render-variable(rest.join("_")) } else { "" }
@@ -3919,7 +2894,7 @@ let render-tokens(tokens, scope: (:), aliases: (:)) = {
       "plus.minus"
     } else if token == "∓" {
       "minus.plus"
-    } else if (number-pattern in token) and exponent-marker-pattern in token {
+    } else if (number-pattern() in token) and ("e" in token or "E" in token) {
       // Written scientific notation renders as a coefficient times a power of ten.
       let (mantissa, exponent) = token.replace("E", "e").split("e")
       let power = mantissa + " dot 10^(" + str(int(exponent)) + ")"
@@ -3943,6 +2918,7 @@ let render-tokens(tokens, scope: (:), aliases: (:)) = {
 }
 
 let compact-unit-tokens(tokens) = {
+  if "(" not in tokens { return tokens }
   let result = ()
   let index = 0
   while index < tokens.len() {
@@ -3964,6 +2940,7 @@ let compact-unit-tokens(tokens) = {
 // grouping that is absent from the calculator's unit string. Remove only
 // grouping that cannot change the value before comparing the two forms.
 let comparable-unit-tokens(tokens) = {
+  if "(" not in tokens { return tokens }
   let result = ()
   let index = 0
   while index < tokens.len() {
@@ -4045,10 +3022,10 @@ let split-top-level(tokens, separator: ",") = {
 }
 
 let function-definition(source) = {
-  let matched = source.match(function-definition-pattern)
+  let matched = source.match(function-definition-pattern())
   if matched == none { return none }
   let parameters = matched.captures.at(1).split(",").map(item => item.trim())
-  if parameters.len() == 0 or parameters.any(item => not (name-pattern in item)) {
+  if parameters.len() == 0 or parameters.any(item => not (name-pattern() in item)) {
     return none
   }
   let body = matched.captures.at(2).trim()
@@ -4648,7 +3625,7 @@ let evaluate-structure(calculate-fn, tokens, digits, scope, aliases, unloaded, s
             break
           }
         }
-        inner.len() == 1 and whole-number-pattern in inner.first()
+        inner.len() == 1 and integer-pattern() in inner.first()
       }
       if type(left) == dictionary and "exact" in left and constant(left-tokens) { left.insert("exact-constant", true) }
       if type(right) == dictionary and "exact" in right and constant(right-tokens) { right.insert("exact-constant", true) }
@@ -4769,17 +3746,28 @@ let calculate-expanded(calculate-fn, tokens, digits, scope, unit, size, block, u
 let equivalent-tokens(left, right) = {
   left = comparable-unit-tokens(left)
   right = comparable-unit-tokens(right)
-  if left.len() != right.len() { return false }
-  for (left-token, right-token) in left.zip(right) {
-    if (number-pattern in left-token) and (number-pattern in right-token) {
+  let count = left.len()
+  if count != right.len() { return false }
+  let index = 0
+  while index < count {
+    let left-token = left.at(index)
+    let right-token = right.at(index)
+    if left-token == right-token {
+      index += 1
+      continue
+    }
+    if is-number(left-token) and is-number(right-token) {
       if float(left-token) != float(right-token) { return false }
     } else if (left-token.starts-with("\"") and left-token.ends-with("\"") and left-token.len() >= 2) and quoted-unit-name(left-token) == right-token {
+      index += 1
       continue
     } else if (right-token.starts-with("\"") and right-token.ends-with("\"") and right-token.len() >= 2) and quoted-unit-name(right-token) == left-token {
+      index += 1
       continue
-    } else if left-token != right-token {
+    } else {
       return false
     }
+    index += 1
   }
   true
 }
@@ -4802,10 +3790,11 @@ let display-number-tokens(value, exact: none, digits: none, significant-digits: 
     // Only real rounding should force trailing decimal places.
     let rounding-noise = calc.max(calc.abs(value), magnitude) * 8.881784197001252e-16
     if digits != none and digits > 0 and (significant-digits != none or calc.abs(value - exact) > rounding-noise) {
-      let decimal-places = if "." in rendered { rendered.split(".").last().len() } else { 0 }
+      let dot = rendered.position(".")
+      let decimal-places = if dot == none { 0 } else { rendered.len() - dot - 1 }
       if decimal-places < digits {
         rendered += if decimal-places == 0 { "." } else { "" }
-        rendered += range(digits - decimal-places).map(_ => "0").join()
+        rendered += "0" * (digits - decimal-places)
       }
     }
     return (rendered,)
@@ -4835,10 +3824,11 @@ let display-number-tokens(value, exact: none, digits: none, significant-digits: 
   // Keep the requested coefficient precision visible even for exact values.
   let rendered = str(coefficient)
   if digits != none and digits > 0 {
-    let decimal-places = if "." in rendered { rendered.split(".").last().len() } else { 0 }
+    let dot = rendered.position(".")
+    let decimal-places = if dot == none { 0 } else { rendered.len() - dot - 1 }
     if decimal-places < digits {
       rendered += if decimal-places == 0 { "." } else { "" }
-      rendered += range(digits - decimal-places).map(_ => "0").join()
+      rendered += "0" * (digits - decimal-places)
     }
   }
   let exponent-tokens = if exponent < 0 {
@@ -4859,10 +3849,10 @@ let result-tokens(result) = {
     digits: result.at("digits", default: none),
     significant-digits: result.at("significant-digits", default: none),
   )
-  let unit = result-unit-source(result)
+  let unit = result.at("unit-source", default: result.unit)
   if unit != none {
     if is-scientific-size-unit(unit) { tokens.push("*") }
-    tokens += tokenize(unit)
+    tokens += unit-tokens-of(unit)
   }
   tokens
 }
@@ -4889,6 +3879,45 @@ let structure-equivalent(tokens, result) = {
   false
 }
 
+let render-scalar-parts(num-tokens, unit, unit-tokens, aliases: (:), show-unit: true) = {
+  if show-unit and is-scientific-size-unit(unit) {
+    render-tokens(num-tokens + ("*",) + unit-tokens, aliases: aliases)
+  } else {
+    let body = if num-tokens.len() == 1 {
+      let num = num-tokens.first()
+      let head = num.first()
+      if head in digit-chars and not num.ends-with(".") and "e" not in num and "E" not in num {
+        text(num)
+      } else if num.len() > 1 and (head == "-" or head == "\u{2212}") {
+        let rest = if head == "-" { num.slice(1) } else { num.slice(3) }
+        if rest.len() > 0 and rest.first() in digit-chars and not rest.ends-with(".") and "e" not in rest and "E" not in rest {
+          sym-minus + text(rest)
+        } else {
+          render-tokens(num-tokens)
+        }
+      } else {
+        render-tokens(num-tokens)
+      }
+    } else {
+      render-tokens(num-tokens)
+    }
+    if show-unit and unit != none {
+      if (unit-tokens.len() == 1
+        and unit not in degree-tokens
+        and unit not in aliases
+        and unit != "meter" and unit != "metre"
+        and unit in units) {
+        body += unit-space + math.upright(text(if unit.ends-with("ohm") {
+          unit.slice(0, unit.len() - 3) + "Ω"
+        } else { unit }))
+      } else {
+        body += unit-gap(unit-tokens, aliases: aliases) + render-tokens(unit-tokens, aliases: aliases)
+      }
+    }
+    body
+  }
+}
+
 let render-result(result, aliases: (:), show-unit: true) = {
   if result.at("alternatives", default: false) {
     return result.branches.map(branch => render-result(branch, aliases: aliases, show-unit: show-unit)).join(
@@ -4903,29 +3932,15 @@ let render-result(result, aliases: (:), show-unit: true) = {
     let rows = result.rows.map(row => row.map(cell => render-result(cell, aliases: aliases, show-unit: show-unit)))
     return math.mat(..rows)
   }
-  let unit = result-unit-source(result)
-  if show-unit and is-scientific-size-unit(unit) {
-    render-tokens(
-      display-number-tokens(
-        result.value,
-        exact: result.at("exact", default: result.value),
-        digits: result.at("digits", default: none),
-        significant-digits: result.at("significant-digits", default: none),
-      ) + ("*",) + tokenize(unit),
-      aliases: aliases,
-    )
-  } else {
-    let body = render-tokens(display-number-tokens(
-      result.value,
-      exact: result.at("exact", default: result.value),
-      digits: result.at("digits", default: none),
-      significant-digits: result.at("significant-digits", default: none),
-    ))
-    if show-unit and unit != none {
-      body += unit-gap(tokenize(unit), aliases: aliases) + render-tokens(tokenize(unit), aliases: aliases)
-    }
-    body
-  }
+  let num-tokens = display-number-tokens(
+    result.value,
+    exact: result.at("exact", default: result.value),
+    digits: result.at("digits", default: none),
+    significant-digits: result.at("significant-digits", default: none),
+  )
+  let unit = result.at("unit-source", default: result.unit)
+  let unit-tokens = if show-unit and unit != none { unit-tokens-of(unit) } else { () }
+  render-scalar-parts(num-tokens, unit, unit-tokens, aliases: aliases, show-unit: show-unit)
 }
 
 let built-in-constants = (e: calc.e, pi: calc.pi)
@@ -4939,17 +3954,71 @@ let kept-constant(token, scope, substitute-constants) = (
   and type(scope.at(token, default: none)) != dictionary
 )
 
-let expand-variables(tokens, scope, substitute-constants: false) = {
+let expand-variables(tokens, scope, substitute-constants: false, subs: (:), subs-only: false) = {
+  if subs-only {
+    if subs.len() == 0 { return (tokens, false) }
+    let expanded = ()
+    let changed = false
+    let count = tokens.len()
+    let index = 0
+    while index < count {
+      let token = tokens.at(index)
+      if token not in subs {
+        expanded.push(token)
+        index += 1
+        continue
+      }
+      let previous = if index > 0 { tokens.at(index - 1) } else { none }
+      let implicit-product = index > 0 and (previous == ")" or (previous not in operator-tokens and can-end(previous)))
+      if implicit-product { expanded.push("*") }
+      let substituted = subs.at(token)
+      let first-sub = substituted.first()
+      let negative = first-sub.starts-with("-") or first-sub.starts-with("\u{2212}")
+      let compound = substituted.len() > 1
+      let next-token = if index + 1 < count { tokens.at(index + 1) } else { none }
+      let follows-operator = index > 0 and previous in ("+", "-", "*", "×", "/", "^")
+      if ((negative or compound)
+        and (next-token == "^"
+          or (compound and next-token == "/")
+          or (index > 0 and (previous == "/" or previous == "^"))
+          or (negative and (follows-operator or implicit-product)))) {
+        substituted = ("(",) + substituted + (")",)
+      }
+      expanded += substituted
+      if next-token != none and (next-token == "(" or (next-token not in operator-tokens and can-start(next-token))) {
+        if next-token not in subs { expanded.push("*") }
+      }
+      changed = true
+      index += 1
+    }
+    return (expanded, changed)
+  }
   if scope.len() == 0 { return (tokens, false) }
+  let has-subs = subs.len() > 0
   let expanded = ()
   let changed = false
-  for (index, token) in tokens.enumerate() {
-    if token not in scope or name-pattern not in token {
+  let count = tokens.len()
+  let index = 0
+  while index < count {
+    let token = tokens.at(index)
+    if token not in scope {
       expanded.push(token)
+      index += 1
+      continue
+    }
+    let head = token.first()
+    let is-tok-name = if token in operator-tokens { false }
+      else if head in ascii-letters { "." not in token }
+      else if head in digit-chars or head == "\"" or head == text-unit-prefix or head == math-symbol-prefix or head == "." { false }
+      else { name-pattern() in token }
+    if not is-tok-name {
+      expanded.push(token)
+      index += 1
       continue
     }
     let item = scope.at(token)
-    if (not kept-constant(token, scope, substitute-constants)
+    let is-kept = not substitute-constants and token in built-in-constants and type(item) != dictionary
+    if (not is-kept
       and not (type(item) == dictionary and (
         (item.at("unloaded", default: false) and "si-value" not in item)
         or item.at("unit-alias", default: false)
@@ -4958,20 +4027,24 @@ let expand-variables(tokens, scope, substitute-constants: false) = {
         or item.at("matrix", default: false)
         or item.at("function", default: false)
       ))) {
-      let previous = tokens.at(index - 1, default: none)
-      let implicit-product = index > 0 and can-end(previous)
+      let previous = if index > 0 { tokens.at(index - 1) } else { none }
+      let implicit-product = index > 0 and (previous == ")" or (previous not in operator-tokens and can-end(previous)))
       if implicit-product {
         expanded.push("*")
       }
-      let substituted = if type(item) == dictionary and "value" in item {
+      let substituted = if has-subs and token in subs {
+        subs.at(token)
+      } else if type(item) == dictionary and "value" in item {
         let value-tokens = display-number-tokens(
           item.value,
           exact: item.at("exact", default: item.value),
           digits: item.at("digits", default: none),
           significant-digits: item.at("significant-digits", default: none),
         )
-        let item-unit = result-unit-source(item)
-        if item-unit != none { value-tokens += tokenize(item-unit) }
+        let item-unit = item.at("unit-source", default: item.unit)
+        if item-unit != none {
+          if item-unit in units { value-tokens.push(item-unit) } else { value-tokens += unit-tokens-of(item-unit) }
+        }
         value-tokens
       } else {
         (str(item),)
@@ -4980,28 +4053,30 @@ let expand-variables(tokens, scope, substitute-constants: false) = {
       // differently: `x^2` with x = -3 is (-3)^2, not -3^2, and a value with
       // a unit or a power of ten is one base, exponent, or denominator.
       // Typst writes negative numbers with the Unicode minus sign.
-      let negative = substituted.first().starts-with("-") or substituted.first().starts-with("\u{2212}")
+      let first-sub = substituted.first()
+      let negative = first-sub.starts-with("-") or first-sub.starts-with("\u{2212}")
       let compound = substituted.len() > 1
+      let next-token = if index + 1 < count { tokens.at(index + 1) } else { none }
       let follows-operator = index > 0 and previous in ("+", "-", "*", "×", "/", "^")
       if ((negative or compound)
-        and (tokens.at(index + 1, default: none) == "^"
-          or (compound and tokens.at(index + 1, default: none) == "/")
-          or (index > 0 and previous in ("/", "^"))
+        and (next-token == "^"
+          or (compound and next-token == "/")
+          or (index > 0 and (previous == "/" or previous == "^"))
           or (negative and (follows-operator or implicit-product)))) {
         substituted = ("(",) + substituted + (")",)
       }
       expanded += substituted
-      if (index + 1 < tokens.len()
-        and can-start(tokens.at(index + 1))
-        and not (is-name(tokens.at(index + 1))
-          and tokens.at(index + 1) in scope
-          and not kept-constant(tokens.at(index + 1), scope, substitute-constants))) {
-        expanded.push("*")
+      if next-token != none and (next-token == "(" or (next-token not in operator-tokens and can-start(next-token))) {
+        let next-is-sub = next-token in scope and is-name(next-token) and not (
+          not substitute-constants and next-token in built-in-constants and type(scope.at(next-token)) != dictionary
+        )
+        if not next-is-sub { expanded.push("*") }
       }
       changed = true
     } else {
       expanded.push(token)
     }
+    index += 1
   }
   (expanded, changed)
 }
@@ -5074,7 +4149,12 @@ let symbolic-name-argument(tokens, operation) = {
   symbolic-token-name(tokens.first())
 }
 
-let symbolic-expression(tokens, scope) = {
+let load-cas() = {
+  import "@preview/typcas:0.2.3": cas
+  cas
+}
+
+let symbolic-expression(tokens, scope, cas) = {
   if tokens.len() == 0 {
     return calculation-failure("CAS arguments must not be empty")
   }
@@ -5096,7 +4176,7 @@ let symbolic-expression(tokens, scope) = {
     } else if type(item) == decimal {
       replacement = float(item)
     } else if type(item) == dictionary and "exact" in item {
-      if (item.at("dimensions", default: zero-dim) != zero-dim
+      if (item.at("dimensions", default: zero-dim-dict) != zero-dim-dict
         or item.at("custom-units", default: (:)).len() > 0
         or item.at("unit", default: none) != none) {
         return calculation-failure(
@@ -5118,6 +4198,7 @@ let symbolic-expression(tokens, scope) = {
 }
 
 let symbolic-result(call, scope) = {
+  let cas = load-cas()
   let operation = call.operation
   let arguments = call.arguments
   let expected = if operation in ("simplify",) {
@@ -5143,7 +4224,7 @@ let symbolic-result(call, scope) = {
     return calculation-failure(operation + " expects " + expected)
   }
 
-  let input = symbolic-expression(arguments.first(), scope)
+  let input = symbolic-expression(arguments.first(), scope, cas)
   if (type(input) == dictionary and "error" in input) { return input }
 
   let result = if operation == "simplify" {
@@ -5157,7 +4238,7 @@ let symbolic-result(call, scope) = {
     let variable = symbolic-name-argument(variable-tokens, operation)
     if (type(variable) == dictionary and "error" in variable) { return variable }
     let right = if arguments.len() == 3 {
-      symbolic-expression(arguments.at(1), scope)
+      symbolic-expression(arguments.at(1), scope, cas)
     } else {
       0
     }
@@ -5174,16 +4255,16 @@ let symbolic-result(call, scope) = {
   } else if operation == "limit" {
     let variable = symbolic-name-argument(arguments.at(1), operation)
     if (type(variable) == dictionary and "error" in variable) { return variable }
-    let target = symbolic-expression(arguments.at(2), scope)
+    let target = symbolic-expression(arguments.at(2), scope, cas)
     if (type(target) == dictionary and "error" in target) { return target }
     cas.limit(input, variable, target)
   } else {
     let variable = symbolic-name-argument(arguments.at(1), operation)
     if (type(variable) == dictionary and "error" in variable) { return variable }
-    let center = symbolic-expression(arguments.at(2), scope)
+    let center = symbolic-expression(arguments.at(2), scope, cas)
     if (type(center) == dictionary and "error" in center) { return center }
     let order-source = symbolic-source(arguments.at(3))
-    if integer-pattern not in order-source {
+    if integer-pattern() not in order-source {
       return calculation-failure("taylor: the order must be a non-negative integer")
     }
     cas.taylor(input, variable, center, int(order-source))
@@ -5210,6 +4291,7 @@ let symbolic-result(call, scope) = {
 }
 
 let render-symbolic-result(result) = {
+  let cas = load-cas()
   if result.symbolic-kind == "expression" {
     return cas.display(result.expression)
   }
@@ -5227,16 +4309,33 @@ let state-initial-values(scope) = {
   if marker != none and is-initial-state-marker(marker) { marker.values } else { (:) }
 }
 
-let builder-initial-state(initial) = {
-  let result = (:)
-  for (name, value) in built-in-constants { result.insert(name, value) }
-  for (name, value) in initial { result.insert(name, value) }
-  result.insert(initial-state-marker-name, (
-    initial-state-marker: true,
-    values: result,
-  ))
-  result
+// Persistent 32-bucket metadata state so every variable update copies and
+// hashes only one small bucket (~N/32 entries) and O(1) metadata instead of
+// cloning and hashing the entire flat state dictionary.
+let bucket-char-codes = (
+  a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10,
+  k: 11, l: 12, m: 13, n: 14, o: 15, p: 16, q: 17, r: 18, s: 19, t: 20,
+  u: 21, v: 22, w: 23, x: 24, y: 25, z: 26,
+  A: 27, B: 28, C: 29, D: 30, E: 31, F: 32, G: 33, H: 34, I: 35, J: 36,
+  K: 37, L: 38, M: 39, N: 40, O: 41, P: 42, Q: 43, R: 44, S: 45, T: 46,
+  U: 47, V: 48, W: 49, X: 50, Y: 51, Z: 52,
+  "0": 53, "1": 54, "2": 55, "3": 56, "4": 57, "5": 58, "6": 59, "7": 60, "8": 61, "9": 62,
+  "_": 63,
+)
+let bucket-index(name) = {
+  let n = name.len()
+  if n == 0 { return 0 }
+  calc.rem(
+    bucket-char-codes.at(name.first(), default: 7) * 13
+      + bucket-char-codes.at(name.last(), default: 11) * 5
+      + n,
+    32,
+  )
 }
+let built-in-const-qty = (
+  e: (si-value: float(calc.e), dims: zero-dim, preferred: none, affine: none, affine-kind: none, opaque: (:), in-d: 15, in-s: 16),
+  pi: (si-value: float(calc.pi), dims: zero-dim, preferred: none, affine: none, affine-kind: none, opaque: (:), in-d: 15, in-s: 16),
+)
 
 // One persistent state lets stable writers be emitted before layout begins.
 // A full reset writes a constant initial value, so later equations can reuse
@@ -5252,28 +4351,120 @@ let state-entry(item) = {
   }
   item
 }
-let packed-entry(item) = if type(item) == dictionary and "display" in item and "variable" in item {
-  metadata((math-once--packed-entry: true, entry: item))
-} else { item }
-let unpack-state(scope) = {
-  let result = (:)
-  for (name, item) in scope { result.insert(name, state-entry(item)) }
-  result
+let packed-entry(item, sub: none) = {
+  if type(item) == dictionary and "display" in item and "variable" in item {
+    let is-struct = item.at("vector", default: false) or item.at("matrix", default: false)
+    let is-sym = item.at("symbolic", default: false)
+    let qty = if not is-struct and not is-sym and "si-value" in item and "dimensions" in item {
+      (
+        si-value: item.si-value,
+        dims: dict-to-dims(item.dimensions),
+        preferred: item.at("unit-source", default: item.unit),
+        affine: none,
+        affine-kind: item.at("affine-kind", default: none),
+        opaque: item.at("custom-units", default: (:)),
+        in-d: item.at("input-digits", default: item.at("digits", default: none)),
+        in-s: item.at("input-significant-digits", default: none),
+      )
+    } else { none }
+    metadata((math-once--packed-entry: true, entry: item, qty: qty, sub: sub))
+  } else { item }
 }
 let pack-state(scope) = {
+  let buckets = ((:),) * 32
+  let marker = scope.at(initial-state-marker-name, default: none)
+  let initial = if type(marker) == dictionary and marker.at("initial-state-marker", default: false) {
+    marker.values
+  } else { built-in-constants }
+  let custom-initial = ()
+  for k in initial.keys() {
+    if k not in built-in-constants { custom-initial.push(k) }
+  }
+  let has-functions = false
+  let has-aliases = false
+  let has-unloaded = false
+  let has-structures = false
+  let has-symbolic = false
+  let seq = 0
+  for (name, item) in scope {
+    if name == initial-state-marker-name { continue }
+    let raw = state-entry(item)
+    if type(raw) == dictionary {
+      if raw.at("function", default: false) { has-functions = true }
+      if raw.at("unit-alias", default: false) { has-aliases = true }
+      if raw.at("unloaded", default: false) == true { has-unloaded = true }
+      if raw.at("vector", default: false) or raw.at("matrix", default: false) { has-structures = true }
+      if raw.at("symbolic", default: false) { has-symbolic = true }
+    }
+    let packed = packed-entry(raw)
+    let idx = bucket-index(name)
+    let b = buckets.at(idx)
+    b.insert(name, (seq, packed))
+    buckets.at(idx) = b
+    seq += 1
+  }
+  let wrapped = buckets.map(b => metadata(b))
+  let last-write = if type(marker) == dictionary { marker.at("last-write", default: false) } else { false }
+  let meta = metadata((
+    initial: initial,
+    custom-initial: custom-initial,
+    has-functions: has-functions,
+    has-aliases: has-aliases,
+    has-unloaded: has-unloaded,
+    has-structures: has-structures,
+    has-symbolic: has-symbolic,
+    last-write: last-write,
+    last-display: none,
+    seq: seq,
+  ))
+  metadata((math-once--state: true, buckets: wrapped, meta: meta))
+}
+let unpack-state(st) = {
+  let st-val = st.value
+  let buckets = st-val.buckets
+  let m = st-val.meta.value
+  let pairs = ()
+  for b-meta in buckets {
+    for (name, pair) in b-meta.value {
+      pairs.push((pair.at(0), name, state-entry(pair.at(1))))
+    }
+  }
   let result = (:)
-  for (name, item) in scope { result.insert(name, packed-entry(item)) }
+  for (_, name, val) in pairs.sorted(key: p => p.at(0)) {
+    result.insert(name, val)
+  }
+  result.insert(initial-state-marker-name, (
+    initial-state-marker: true,
+    values: m.initial,
+    last-write: m.last-write,
+  ))
   result
 }
-let builder-state(key, initial: (:)) = state("math-once-state:" + key, builder-initial-state(initial))
+let builder-initial-state(initial) = {
+  let flat = (:)
+  for (name, value) in built-in-constants { flat.insert(name, value) }
+  for (name, value) in initial { flat.insert(name, value) }
+  flat.insert(initial-state-marker-name, (
+    initial-state-marker: true,
+    values: flat,
+  ))
+  pack-state(flat)
+}
+let default-initial-state = builder-initial-state((:))
+let builder-state(key, initial: (:)) = state(
+  "math-once-state:" + key,
+  if initial.len() == 0 { default-initial-state } else { builder-initial-state(initial) },
+)
 let update-state(variables, update) = variables.update(old => pack-state(update(unpack-state(old))))
 
-// Clear the write status only when an assignment fails. A successful write
-// can reuse the current marker when the previous assignment also succeeded.
-let failed-store(old, marker) = {
-  marker.insert("last-write", false)
-  old.insert(initial-state-marker-name, marker)
-  old
+// Clear the write status only when an assignment fails.
+let failed-store(old) = {
+  let st-val = old.value
+  let m = st-val.meta.value
+  if not m.last-write and m.last-display == none { return old }
+  m.insert("last-write", false)
+  m.insert("last-display", none)
+  metadata((math-once--state: true, buckets: st-val.buckets, meta: metadata(m)))
 }
 
 let unit-aliases(scope) = {
@@ -5290,7 +4481,23 @@ let referenced-unit-tokens(unit) = token-matches(unit).map(found => found.text)
 // Follow only names reachable from this equation. Function bodies are resolved
 // against the current state at each call, not captured when defined. Visiting
 // each name once also bounds cycles; expand-function-calls reports those later.
-let scope-names(tokens) = tokens.filter(token => name-pattern in token or (token.starts-with("\"") and token.ends-with("\"")))
+let scope-names(tokens) = {
+  let names = ()
+  for token in tokens {
+    if token in operator-tokens { continue }
+    let head = token.first()
+    if head in ascii-letters {
+      if "." not in token { names.push(token) }
+    } else if head in digit-chars or head == "." or head == text-unit-prefix or head == math-symbol-prefix {
+      continue
+    } else if head == "\"" {
+      if token.ends-with("\"") { names.push(token) }
+    } else if name-pattern() in token {
+      names.push(token)
+    }
+  }
+  names
+}
 
 // Strip scalar layout data before following dependencies. Structures retain
 // their display field because direct copies preserve the public key order.
@@ -5324,14 +4531,13 @@ let scope-entry(item) = {
   (item, pending)
 }
 
-let referenced-scope(tokens, scope) = {
+let referenced-scope(tokens, st) = {
+  let st-val = st.value
+  let buckets = st-val.buckets
+  let m = st-val.meta.value
   let selected = (:)
   let seen = (:)
-  // Validate user-supplied initial values first. Built-in constants are
-  // already valid and only need to be included when actually referenced.
-  let marker = scope.at(initial-state-marker-name, default: none)
-  let initial = if type(marker) == dictionary and marker.at("initial-state-marker", default: false) { marker.values } else { (:) }
-  let pending = initial.keys().filter(name => name not in built-in-constants) + scope-names(tokens)
+  let pending = m.custom-initial + scope-names(tokens)
   let index = 0
   while index < pending.len() {
     let token = pending.at(index)
@@ -5341,9 +4547,9 @@ let referenced-scope(tokens, scope) = {
     if name in seen { continue }
     seen.insert(name, true)
     if quoted and name == "Omega" { pending.push("Ω") }
-    if name not in scope { continue }
-    let item = scope.at(name)
-    let (item, dependencies) = scope-entry(item)
+    let pair = buckets.at(bucket-index(name)).value.at(name, default: none)
+    if pair == none { continue }
+    let (item, dependencies) = scope-entry(pair.at(1))
     selected.insert(name, item)
     pending += dependencies
   }
@@ -5352,15 +4558,32 @@ let referenced-scope(tokens, scope) = {
 
 let missing-variables(tokens, scope, unloaded, aliases: (:)) = {
   let missing = ()
+  let has-aliases = aliases.len() > 0
+  let has-unloaded = unloaded.len() > 0
   for token in tokens {
-    if ((name-pattern in token)
-      and token not in source-functions
-      and token != "to"
-      and (token not in scope or is-unloaded-marker(scope.at(token, default: (:))))
-      and ((resolve-unit(token) == none and token not in aliases) or token in unloaded)
-      and token not in missing) {
-      missing.push(token)
+    if token in operator-tokens { continue }
+    let head = token.first()
+    let name = if head in ascii-letters {
+      "." not in token
+    } else if head in digit-chars or head == "\"" or head == text-unit-prefix or head == math-symbol-prefix or head == "." {
+      false
+    } else {
+      name-pattern() in token
     }
+    if not name or token in source-functions or token == "to" { continue }
+    if token in scope {
+      let item = scope.at(token)
+      if not (type(item) == dictionary and item.at("unloaded", default: false) == true and "si-value" not in item) {
+        continue
+      }
+    }
+    let is-unloaded-tok = has-unloaded and token in unloaded
+    if not is-unloaded-tok {
+      if has-aliases and token in aliases { continue }
+      if token in units { continue }
+      if token.len() >= 2 and "_" not in token and resolve-unit(token) != none { continue }
+    }
+    if token not in missing { missing.push(token) }
   }
   missing
 }
@@ -5383,7 +4606,7 @@ let normalize-scope(scope) = {
     if type(item) == dictionary and "si-value" in item and "dimensions" in item {
       normalized.insert(name, quantity(
         item.si-value,
-        dims: item.dimensions,
+        dims: dict-to-dims(item.dimensions),
         preferred: item.at("unit-source", default: item.unit),
         affine-kind: item.at("affine-kind", default: none),
         opaque: item.at("custom-units", default: (:)),
@@ -5411,7 +4634,7 @@ let apply-op(op, left, right, soft: false) = {
     // A plain Kelvin/Rankine quantity has no offset marker. In subtraction,
     // treat an unmarked temperature as an absolute value; stored differences
     // retain their explicit classification.
-    if op == "-" and left.dims == dim(temperature: 1) and left.opaque.len() == 0 {
+    if op == "-" and left.dims == dim-temperature-1 and left.opaque.len() == 0 {
       if left-kind == none { left-kind = "absolute" }
       if right-kind == none { right-kind = "absolute" }
     }
@@ -5433,60 +4656,60 @@ let apply-op(op, left, right, soft: false) = {
     } else if left-kind == "absolute" or right-kind == "absolute" {
       result-kind = "absolute"
     }
-    return quantity(
-      if op == "+" { left.si-value + right.si-value } else { left.si-value - right.si-value },
+    return (
+      si-value: if op == "+" { left.si-value + right.si-value } else { left.si-value - right.si-value },
       dims: left.dims,
-      opaque: left.opaque,
       preferred: if left.preferred != none { left.preferred } else { right.preferred },
+      affine: none,
       affine-kind: result-kind,
+      opaque: left.opaque,
     )
   }
   if op == "*" {
-    if right.affine != none and is-dimensionless(left) and left.preferred == none {
-      return quantity(
-        left.si-value * right.affine.scale + right.affine.offset,
+    let l-dimless = left.dims == zero-dim and left.opaque.len() == 0
+    let r-dimless = right.dims == zero-dim and right.opaque.len() == 0
+    if right.affine != none and l-dimless and left.preferred == none {
+      return (
+        si-value: left.si-value * right.affine.scale + right.affine.offset,
         dims: right.dims,
         preferred: right.preferred,
+        affine: none,
         affine-kind: "absolute",
+        opaque: (:),
       )
     }
-    if left.affine != none and is-dimensionless(right) and right.preferred == none {
-      return quantity(
-        right.si-value * left.affine.scale + left.affine.offset,
+    if left.affine != none and r-dimless and right.preferred == none {
+      return (
+        si-value: right.si-value * left.affine.scale + left.affine.offset,
         dims: left.dims,
         preferred: left.preferred,
+        affine: none,
         affine-kind: "absolute",
+        opaque: (:),
       )
     }
     if left.affine != none or right.affine != none {
       return calculation-fail("affine units must be multiplied by a plain number", soft: soft)
     }
-    return quantity(
-      left.si-value * right.si-value,
-      dims: dims-add(left.dims, right.dims),
-      opaque: opaque-add(left.opaque, right.opaque),
-      preferred: if (left.preferred != none
-        and is-dimensionless(right)
-        and right.preferred == none) {
+    return (
+      si-value: left.si-value * right.si-value,
+      dims: if left.dims == zero-dim { right.dims } else if right.dims == zero-dim { left.dims } else { dims-add(left.dims, right.dims) },
+      preferred: if r-dimless and right.preferred == none {
         left.preferred
-      } else if (right.preferred != none
-        and is-dimensionless(left)
-        and left.preferred == none) {
+      } else if l-dimless and left.preferred == none {
         right.preferred
-      } else if is-dimensionless(left) and left.preferred == none {
-        right.preferred
-      } else if is-dimensionless(right) and right.preferred == none {
-        left.preferred
       } else {
         none
       },
-      affine-kind: if left.affine-kind != none and is-dimensionless(right) {
+      affine: none,
+      affine-kind: if left.affine-kind != none and r-dimless {
         left.affine-kind
-      } else if right.affine-kind != none and is-dimensionless(left) {
+      } else if right.affine-kind != none and l-dimless {
         right.affine-kind
       } else {
         none
       },
+      opaque: if left.opaque.len() == 0 and right.opaque.len() == 0 { (:) } else { opaque-add(left.opaque, right.opaque) },
     )
   }
   if op == "/" {
@@ -5496,12 +4719,14 @@ let apply-op(op, left, right, soft: false) = {
     if right.si-value == 0 {
       return calculation-fail("cannot divide by zero", soft: soft)
     }
-    return quantity(
-      left.si-value / right.si-value,
-      dims: dims-add(left.dims, right.dims, factor: -1),
-      opaque: opaque-add(left.opaque, right.opaque, factor: -1),
-      preferred: if is-dimensionless(right) and right.preferred == none { left.preferred } else { none },
-      affine-kind: if is-dimensionless(right) and right.preferred == none { left.affine-kind } else { none },
+    let r-dimless = right.dims == zero-dim and right.opaque.len() == 0
+    return (
+      si-value: left.si-value / right.si-value,
+      dims: if right.dims == zero-dim { left.dims } else { dims-add(left.dims, right.dims, factor: -1) },
+      preferred: if r-dimless and right.preferred == none { left.preferred } else { none },
+      affine: none,
+      affine-kind: if r-dimless and right.preferred == none { left.affine-kind } else { none },
+      opaque: if left.opaque.len() == 0 and right.opaque.len() == 0 { (:) } else { opaque-add(left.opaque, right.opaque, factor: -1) },
     )
   }
   if op == "^" {
@@ -5722,7 +4947,7 @@ let apply-root(index, radicand, soft: false) = {
   if radicand.si-value < 0 and calc.rem(calc.abs(degree), 2) == 0 {
     return calculation-fail("an even root of a negative number is not real", soft: soft)
   }
-  for (_, exponent) in radicand.dims {
+  for exponent in radicand.dims {
     if calc.rem(exponent, degree) != 0 {
       return calculation-fail("unit dimensions must be divisible by the root index", soft: soft)
     }
@@ -5746,26 +4971,41 @@ let apply-root(index, radicand, soft: false) = {
 // Reuse literal atoms without capturing an expression's variable scope.
 // Anything ambiguous stays with the complete parser below.
 let simple-quantity(token, aliases, unloaded) = {
-  if number-pattern in token {
+  let head = token.first()
+  if head in digit-chars or (head == "." and token.len() > 1 and number-pattern() in token) {
     let value = float(token)
     return if is-finite-number(value) { quantity(value) } else { none }
   }
-  if token in math-functions or token in unloaded { return none }
-  let quoted = token.len() >= 2 and token.starts-with("\"") and token.ends-with("\"")
-  if not quoted and name-pattern not in token { return none }
-  let name = if quoted { quoted-unit-name(token) } else { token }
+  if token in math-functions or (unloaded.len() > 0 and token in unloaded) { return none }
+  let quoted = head == "\"" and token.len() >= 2 and token.ends-with("\"")
+  if not quoted {
+    let is-tok-name = if token in operator-tokens { false }
+      else if head in ascii-letters { "." not in token }
+      else if head == text-unit-prefix or head == math-symbol-prefix or head == "." { false }
+      else { name-pattern() in token }
+    if not is-tok-name { return none }
+  }
+  let name = if quoted { token.slice(1, token.len() - 1) } else { token }
   if quoted and name == "Omega" { name = "Ω" }
-  let unit = resolve-unit(aliases.at(name, default: name))
+  let resolved-name = if aliases.len() > 0 { aliases.at(name, default: name) } else { name }
+  let unit = units.at(resolved-name, default: none)
+  if unit == none and resolved-name.len() >= 2 and "_" not in resolved-name {
+    unit = resolve-unit(resolved-name)
+  }
   if unit == none { return none }
   let offset = unit.at("offset", default: 0.0)
   quantity(unit.scale + offset, dims: unit.dims, preferred: name,
     affine: if offset == 0.0 { none } else { (scale: unit.scale, offset: offset) })
 }
 
-let parse(tokens, scope: (:), unloaded: (), aliases: (:), custom-units: false, override-opaque: false, strict-units: false, soft: false) = {
+let op-precedence = ("+": 1, "-": 1, "*": 2, "/": 2, "^": 3)
+let stack-precedence = ("+": 1, "-": 1, "*": 2, "/": 2, "u+": 2.5, "u-": 2.5, "^": 3)
+let two-arg-math-functions = (root: true, atan2: true, log: true)
+
+let parse(tokens, scope: (:), unloaded: (), aliases: (:), custom-units: false, override-opaque: false, strict-units: false, soft: false, prepared-scope: none) = {
   // `times` is the cross product only between two vectors.
   if "×" in tokens { tokens = tokens.map(token => if token == "×" { "*" } else { token }) }
-  let scope = normalize-scope(scope)
+  let scope = if prepared-scope != none { prepared-scope } else { normalize-scope(scope) }
   if override-opaque {
     for (name, item) in scope {
       if item.opaque.len() > 0 {
@@ -5773,224 +5013,385 @@ let parse(tokens, scope: (:), unloaded: (), aliases: (:), custom-units: false, o
       }
     }
   }
-  let precedence = ("+": 1, "-": 1, "*": 2, "/": 2, "^": 3)
 
-  // Flat scalar expressions need no recursive parser closure. Scope
-  // validation above still runs, including unused user-supplied initial values.
-  if tokens.len() == 1 or (tokens.len() == 3 and tokens.at(1) in precedence) {
-    let atoms = ()
-    let simple = true
-    for index in (if tokens.len() == 1 { (0,) } else { (0, 2) }) {
-      let token = tokens.at(index)
-      let atom = if (name-pattern in token and token not in math-functions and token in scope) {
-        scope.at(token)
-      } else if token in scope {
-        // Quoted names can prefer either a unit or a variable.
-        none
-      } else { simple-quantity(token, aliases, unloaded) }
-      if atom == none { simple = false; break }
-      atoms.push(atom)
+  let count = tokens.len()
+  // Flat scalar expressions need no stack state. Scope validation above still
+  // runs, including unused user-supplied initial values.
+  if count == 1 or (count == 3 and tokens.at(1) in op-precedence) {
+    let first-tok = tokens.first()
+    let left = if first-tok in scope {
+      let fh = first-tok.first()
+      let fn = if fh in ascii-letters { "." not in first-tok } else { is-name(first-tok) }
+      if fn and first-tok not in math-functions { scope.at(first-tok) } else { none }
+    } else {
+      simple-quantity(first-tok, aliases, unloaded)
     }
-    if simple {
-      if atoms.len() == 1 { return atoms.first() }
-      let result = apply-op(tokens.at(1), atoms.first(), atoms.last(), soft: soft)
-      if type(result) == dictionary and "error" in result { return result }
-      if not is-finite-number(result.si-value) { return calculation-fail(overflow-message, soft: soft) }
-      return result
+    if left != none {
+      if count == 1 { return left }
+      let last-tok = tokens.last()
+      let right = if last-tok in scope {
+        let lh = last-tok.first()
+        let ln = if lh in ascii-letters { "." not in last-tok } else { is-name(last-tok) }
+        if ln and last-tok not in math-functions { scope.at(last-tok) } else { none }
+      } else {
+        simple-quantity(last-tok, aliases, unloaded)
+      }
+      if right != none {
+        let result = apply-op(tokens.at(1), left, right, soft: soft)
+        if type(result) == dictionary and "error" in result { return result }
+        if not is-finite-number(result.si-value) { return calculation-fail(overflow-message, soft: soft) }
+        return result
+      }
     }
   }
 
-  let parse-expression(tokens, position, minimum: 0) = {
-    if position >= tokens.len() {
-      return (calculation-fail("expected a number, variable, unit, or parenthesis", soft: soft), position)
-    }
+  // Iterative operator-precedence evaluator (no per-call recursive closure).
+  let values = ()
+  let ops = ()
+  let position = 0
+  let expect-operand = true
+  let has-aliases = aliases.len() > 0
+  let has-unloaded = unloaded.len() > 0
 
+  while position < count {
     let token = tokens.at(position)
-    let left = none
-    if token in math-functions {
-      if position + 1 >= tokens.len() or tokens.at(position + 1) != "(" {
-        return (calculation-fail("`" + token + "` must be followed by parentheses", soft: soft), position)
-      }
-      let (first, next) = parse-expression(tokens, position + 2)
-      if (type(first) == dictionary and "error" in first) { return (first, next) }
-      if token == "log" and (next >= tokens.len() or tokens.at(next) != ",") {
-        // Like qalc, a bare `log(x)` is ambiguous between base e and base 10.
-        return (calculation-fail("`log(x)` without a base is ambiguous; use `ln(x)`, `log_10(x)`, or `log_b(x)`", soft: soft), next)
-      }
-      if token in ("root", "atan2", "log") {
-        if next >= tokens.len() or tokens.at(next) != "," {
-          let arguments = if token == "root" { "an index and a radicand" } else { "y and x arguments" }
-          return (calculation-fail("`" + token + "` requires " + arguments, soft: soft), next)
+    if expect-operand {
+      let head = token.first()
+      if head in digit-chars or (head == "." and token.len() > 1 and number-pattern() in token) {
+        let val = float(token)
+        if val.is-nan() or val.is-infinite() {
+          return calculation-fail("the number `" + token + "` is too large to calculate", soft: soft)
         }
-        let (second, closing) = parse-expression(tokens, next + 1)
-        if (type(second) == dictionary and "error" in second) { return (second, closing) }
-        if closing >= tokens.len() or tokens.at(closing) != ")" {
-          return (calculation-fail("missing closing parenthesis after `" + token + "`", soft: soft), closing)
+        values.push((si-value: val, dims: zero-dim, preferred: none, affine: none, affine-kind: none, opaque: (:)))
+        position += 1
+        expect-operand = false
+      } else if token in math-functions {
+        if position + 1 >= count or tokens.at(position + 1) != "(" {
+          return calculation-fail("`" + token + "` must be followed by parentheses", soft: soft)
         }
-        left = if token == "root" {
-          apply-root(first, second, soft: soft)
-        } else if token == "log" {
-          apply-logarithm(token, first, second, soft: soft)
-        } else {
-          apply-atan2(first, second, soft: soft)
-        }
-        if (type(left) == dictionary and "error" in left) { return (left, closing + 1) }
-        position = closing + 1
+        ops.push((token, 0))
+        position += 2
+      } else if token == "(" {
+        ops.push("(")
+        position += 1
+      } else if token == "+" {
+        ops.push("u+")
+        position += 1
+      } else if token == "-" {
+        ops.push("u-")
+        position += 1
       } else {
-        if next >= tokens.len() or tokens.at(next) != ")" {
-          return (calculation-fail("missing closing parenthesis after `" + token + "`", soft: soft), next)
+        let quoted = head == "\"" and token.len() >= 2 and token.ends-with("\"")
+        let symbolic = not quoted and head == text-unit-prefix and token.len() >= 2 and token.ends-with(text-unit-suffix)
+        let is-valid-name = if quoted or symbolic { false }
+          else if token in operator-tokens { false }
+          else if head in ascii-letters { "." not in token }
+          else if head == "." or head == math-symbol-prefix { false }
+          else { name-pattern() in token }
+        if not quoted and not symbolic and not is-valid-name {
+          return calculation-fail("unexpected token `" + token + "`", soft: soft)
         }
-        left = if token == "sqrt" {
-          apply-root(quantity(2.0), first, soft: soft)
-        } else if token == "abs" {
-          apply-absolute(first)
-        } else if token in rounding-functions {
-          let preferred-unit = none
-          if first.preferred != none and first.opaque.len() == 0 {
-            preferred-unit = parse(
-              add-implicit-multiplication(tokenize(first.preferred)),
-              aliases: aliases, custom-units: true, strict-units: strict-units, soft: soft,
+        let unit-name = if symbolic { text-unit-name(token) } else if quoted { quoted-unit-name(token) } else { token }
+        if quoted and unit-name == "Omega" { unit-name = "Ω" }
+        let atom = none
+        if symbolic and custom-units {
+          atom = quantity(1.0, preferred: token)
+        } else if quoted and resolve-unit-with-aliases(unit-name, aliases: aliases) == none and unit-name in scope {
+          // Typst represents both quoted units and multi-letter math variables
+          // as text. An existing variable wins; otherwise the quoted name is a
+          // known or opaque unit.
+          atom = scope.at(unit-name)
+        } else if token in scope {
+          atom = scope.at(token)
+        } else if has-unloaded and token in unloaded {
+          return calculation-fail("`" + token + "` is not set", soft: soft)
+        } else {
+          let resolved-name = if has-aliases { aliases.at(unit-name, default: unit-name) } else { unit-name }
+          let unit = units.at(resolved-name, default: none)
+          if unit == none and resolved-name.len() >= 2 and "_" not in resolved-name {
+            unit = resolve-unit(resolved-name)
+          }
+          if unit != none {
+            let offset = unit.at("offset", default: 0.0)
+            let affine = if offset == 0.0 { none } else {
+              (scale: unit.scale, offset: offset)
+            }
+            atom = (
+              si-value: unit.scale + offset,
+              dims: unit.dims,
+              preferred: unit-name,
+              affine: affine,
+              affine-kind: none,
+              opaque: (:),
             )
-            if (type(preferred-unit) == dictionary and "error" in preferred-unit) { return (preferred-unit, next + 1) }
-          }
-          apply-rounding(token, first, preferred-unit: preferred-unit, soft: soft)
-        } else {
-          apply-function(token, first, soft: soft)
-        }
-        if (type(left) == dictionary and "error" in left) { return (left, next + 1) }
-        position = next + 1
-      }
-    } else if token == "+" or token == "-" {
-      let (operand, next) = parse-expression(tokens, position + 1, minimum: 3)
-      if (type(operand) == dictionary and "error" in operand) { return (operand, next) }
-      left = if token == "-" {
-        quantity(
-          -operand.si-value,
-          dims: operand.dims,
-          preferred: operand.preferred,
-          affine-kind: operand.affine-kind,
-          opaque: operand.opaque,
-        )
-      } else {
-        operand
-      }
-      position = next
-    } else if token == "(" {
-      let (inside, next) = parse-expression(tokens, position + 1)
-      if (type(inside) == dictionary and "error" in inside) { return (inside, next) }
-      if next >= tokens.len() or tokens.at(next) != ")" {
-        return (calculation-fail("missing closing parenthesis", soft: soft), next)
-      }
-      left = inside
-      position = next + 1
-    } else if (number-pattern in token) {
-      left = quantity(float(token))
-      if not is-finite-number(left.si-value) {
-        return (calculation-fail("the number `" + token + "` is too large to calculate", soft: soft), position + 1)
-      }
-      position += 1
-    } else if (name-pattern in token) or (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2) or (token.starts-with(text-unit-prefix) and token.ends-with(text-unit-suffix) and token.len() >= 2) {
-      let symbolic = (token.starts-with(text-unit-prefix) and token.ends-with(text-unit-suffix) and token.len() >= 2)
-      let quoted = (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2)
-      let unit-name = if symbolic { text-unit-name(token) } else if quoted { quoted-unit-name(token) } else { token }
-      if quoted and unit-name == "Omega" { unit-name = "Ω" }
-      if symbolic and custom-units {
-        left = quantity(1.0, preferred: token)
-      } else if quoted and resolve-unit-with-aliases(unit-name, aliases: aliases) == none and unit-name in scope {
-        // Typst represents both quoted units and multi-letter math variables
-        // as text. An existing variable wins; otherwise the quoted name is a
-        // known or opaque unit.
-        left = scope.at(unit-name)
-      } else if token in scope {
-        left = scope.at(token)
-      } else if token in unloaded {
-        return (calculation-fail("`" + token + "` is not set", soft: soft), position + 1)
-      } else {
-        let resolved-name = aliases.at(unit-name, default: unit-name)
-        let unit = resolve-unit(resolved-name)
-        if unit != none {
-          let offset = unit.at("offset", default: 0.0)
-          let affine = if offset == 0.0 { none } else {
-            (scale: unit.scale, offset: offset)
-          }
-          left = quantity(
-            unit.scale + offset,
-            dims: unit.dims,
-            preferred: unit-name,
-            affine: affine,
-          )
-        } else if quoted and custom-units and strict-units {
-          return (
-            calculation-fail(
+          } else if quoted and custom-units and strict-units {
+            return calculation-fail(
               "unknown unit `" + unit-name + "`; use text-unit for a display-only label",
               soft: soft,
-            ),
-            position + 1,
-          )
-        } else if quoted and custom-units {
-          // Preserve the legacy unit: behavior: an unknown quoted output name
-          // is a dimensionless label. text-unit is the unambiguous form.
-          left = quantity(1.0, preferred: token)
-        } else if quoted and override-opaque {
-          // An explicit physical unit: overrides unknown input-unit labels.
-          left = quantity(1.0)
-        } else if quoted and strict-units {
-          return (
-            calculation-fail(
+            )
+          } else if quoted and custom-units {
+            // Preserve the legacy unit: behavior: an unknown quoted output name
+            // is a dimensionless label. text-unit is the unambiguous form.
+            atom = quantity(1.0, preferred: token)
+          } else if quoted and override-opaque {
+            // An explicit physical unit: overrides unknown input-unit labels.
+            atom = quantity(1.0)
+          } else if quoted and strict-units {
+            return calculation-fail(
               "unknown unit `" + unit-name + "`; strict-units rejects opaque custom units",
               soft: soft,
-            ),
-            position + 1,
-          )
-        } else if quoted {
-          // Unknown quoted names are opaque user-defined units. They support
-          // ordinary arithmetic, but only identical opaque dimensions are
-          // compatible and they never convert to catalog units.
-          let opaque = (:)
-          opaque.insert(unit-name, 1)
-          left = quantity(1.0, preferred: unit-name, opaque: opaque)
-        } else {
-          return (calculation-fail("unknown variable or unit `" + token + "`", soft: soft), position + 1)
+            )
+          } else if quoted {
+            // Unknown quoted names are opaque user-defined units. They support
+            // ordinary arithmetic, but only identical opaque dimensions are
+            // compatible and they never convert to catalog units.
+            let opaque = (:)
+            opaque.insert(unit-name, 1)
+            atom = quantity(1.0, preferred: unit-name, opaque: opaque)
+          } else {
+            return calculation-fail("unknown variable or unit `" + token + "`", soft: soft)
+          }
+        }
+        values.push(atom)
+        position += 1
+        expect-operand = false
+      }
+    } else if token in op-precedence {
+      let prec = op-precedence.at(token)
+      let is-pow = token == "^"
+      while ops.len() > 0 {
+        let top = ops.last()
+        if type(top) != str or top == "(" { break }
+        let top-prec = stack-precedence.at(top)
+        if top-prec < prec or (is-pow and top-prec == prec) { break }
+        let _ = ops.pop()
+        if top == "u-" {
+          let operand = values.pop()
+          values.push(quantity(
+            -operand.si-value,
+            dims: operand.dims,
+            preferred: operand.preferred,
+            affine-kind: operand.affine-kind,
+            opaque: operand.opaque,
+          ))
+        } else if top != "u+" {
+          let right = values.pop()
+          let left = values.pop()
+          let combined = apply-op(top, left, right, soft: soft)
+          if type(combined) == dictionary and "error" in combined { return combined }
+          let cval = float(combined.si-value)
+          if cval.is-nan() or cval.is-infinite() {
+            return calculation-fail(overflow-message, soft: soft)
+          }
+          values.push(combined)
         }
       }
+      ops.push(token)
       position += 1
-    } else {
-      return (calculation-fail("unexpected token `" + token + "`", soft: soft), position + 1)
-    }
-
-    while position < tokens.len() {
-      let op = tokens.at(position)
-      if op == ")" or op not in precedence { break }
-      let op-precedence = precedence.at(op)
-      if op-precedence < minimum { break }
-      let next-minimum = if op == "^" { op-precedence } else { op-precedence + 1 }
-      let (right, next) = parse-expression(tokens, position + 1, minimum: next-minimum)
-      if (type(right) == dictionary and "error" in right) { return (right, next) }
-      left = apply-op(op, left, right, soft: soft)
-      if (type(left) == dictionary and "error" in left) { return (left, next) }
-      if not is-finite-number(left.si-value) {
-        return (calculation-fail(overflow-message, soft: soft), next)
+      expect-operand = true
+    } else if token == "," or token == ")" {
+      while ops.len() > 0 {
+        let top = ops.last()
+        if type(top) != str or top == "(" { break }
+        let _ = ops.pop()
+        if top == "u-" {
+          let operand = values.pop()
+          values.push(quantity(
+            -operand.si-value,
+            dims: operand.dims,
+            preferred: operand.preferred,
+            affine-kind: operand.affine-kind,
+            opaque: operand.opaque,
+          ))
+        } else if top != "u+" {
+          let right = values.pop()
+          let left = values.pop()
+          let combined = apply-op(top, left, right, soft: soft)
+          if type(combined) == dictionary and "error" in combined { return combined }
+          let cval = float(combined.si-value)
+          if cval.is-nan() or cval.is-infinite() {
+            return calculation-fail(overflow-message, soft: soft)
+          }
+          values.push(combined)
+        }
       }
-      position = next
+      if ops.len() == 0 {
+        return calculation-fail("unexpected token `" + token + "`", soft: soft)
+      }
+      let frame = ops.pop()
+      if frame == "(" {
+        if token == "," {
+          return calculation-fail("missing closing parenthesis", soft: soft)
+        }
+        position += 1
+      } else {
+        let (fn-name, argc) = frame
+        if token == "," {
+          if fn-name in two-arg-math-functions and argc == 0 {
+            ops.push((fn-name, 1))
+            position += 1
+            expect-operand = true
+          } else {
+            return calculation-fail("missing closing parenthesis after `" + fn-name + "`", soft: soft)
+          }
+        } else {
+          if fn-name == "log" and argc == 0 {
+            // Like qalc, a bare `log(x)` is ambiguous between base e and base 10.
+            return calculation-fail("`log(x)` without a base is ambiguous; use `ln(x)`, `log_10(x)`, or `log_b(x)`", soft: soft)
+          }
+          if fn-name in two-arg-math-functions and argc == 0 {
+            let arguments = if fn-name == "root" { "an index and a radicand" } else { "y and x arguments" }
+            return calculation-fail("`" + fn-name + "` requires " + arguments, soft: soft)
+          }
+          let computed = if argc == 1 {
+            let second = values.pop()
+            let first = values.pop()
+            if fn-name == "root" {
+              apply-root(first, second, soft: soft)
+            } else if fn-name == "log" {
+              apply-logarithm(fn-name, first, second, soft: soft)
+            } else {
+              apply-atan2(first, second, soft: soft)
+            }
+          } else {
+            let first = values.pop()
+            if fn-name == "sqrt" {
+              if first.dims == zero-dim and first.opaque.len() == 0 and first.si-value >= 0 {
+                (si-value: calc.pow(first.si-value, 0.5), dims: zero-dim, preferred: none, affine: none, affine-kind: none, opaque: (:))
+              } else {
+                apply-root(quantity(2.0), first, soft: soft)
+              }
+            } else if fn-name == "abs" {
+              apply-absolute(first)
+            } else if fn-name in rounding-functions {
+              let preferred-unit = none
+              if first.preferred != none and first.opaque.len() == 0 {
+                preferred-unit = parse(
+                  add-implicit-multiplication(tokenize(first.preferred)),
+                  aliases: aliases, custom-units: true, strict-units: strict-units, soft: soft,
+                )
+                if type(preferred-unit) == dictionary and "error" in preferred-unit { return preferred-unit }
+              }
+              apply-rounding(fn-name, first, preferred-unit: preferred-unit, soft: soft)
+            } else {
+              apply-function(fn-name, first, soft: soft)
+            }
+          }
+          if type(computed) == dictionary and "error" in computed { return computed }
+          values.push(computed)
+          position += 1
+        }
+      }
+    } else {
+      // Unexpected token where an operator or closing delimiter was expected.
+      while ops.len() > 0 {
+        let top = ops.pop()
+        if top == "(" {
+          return calculation-fail("missing closing parenthesis", soft: soft)
+        } else if type(top) == array {
+          let (fn-name, argc) = top
+          if fn-name == "log" and argc == 0 {
+            return calculation-fail("`log(x)` without a base is ambiguous; use `ln(x)`, `log_10(x)`, or `log_b(x)`", soft: soft)
+          }
+          if fn-name in two-arg-math-functions and argc == 0 {
+            let arguments = if fn-name == "root" { "an index and a radicand" } else { "y and x arguments" }
+            return calculation-fail("`" + fn-name + "` requires " + arguments, soft: soft)
+          }
+          return calculation-fail("missing closing parenthesis after `" + fn-name + "`", soft: soft)
+        }
+      }
+      return calculation-fail("unexpected token `" + token + "`", soft: soft)
     }
-    (left, position)
   }
 
-  let (result, position) = parse-expression(tokens, 0)
-  if (type(result) == dictionary and "error" in result) { return result }
-  if position != tokens.len() {
-    return calculation-fail("unexpected token `" + tokens.at(position) + "`", soft: soft)
+  if expect-operand {
+    return calculation-fail("expected a number, variable, unit, or parenthesis", soft: soft)
   }
-  result
+
+  while ops.len() > 0 {
+    let top = ops.pop()
+    if top == "(" {
+      return calculation-fail("missing closing parenthesis", soft: soft)
+    } else if type(top) == array {
+      let (fn-name, argc) = top
+      if fn-name == "log" and argc == 0 {
+        return calculation-fail("`log(x)` without a base is ambiguous; use `ln(x)`, `log_10(x)`, or `log_b(x)`", soft: soft)
+      }
+      if fn-name in two-arg-math-functions and argc == 0 {
+        let arguments = if fn-name == "root" { "an index and a radicand" } else { "y and x arguments" }
+        return calculation-fail("`" + fn-name + "` requires " + arguments, soft: soft)
+      }
+      return calculation-fail("missing closing parenthesis after `" + fn-name + "`", soft: soft)
+    } else if top == "u-" {
+      let operand = values.pop()
+      values.push(quantity(
+        -operand.si-value,
+        dims: operand.dims,
+        preferred: operand.preferred,
+        affine-kind: operand.affine-kind,
+        opaque: operand.opaque,
+      ))
+    } else if top != "u+" {
+      let right = values.pop()
+      let left = values.pop()
+      let combined = apply-op(top, left, right, soft: soft)
+      if type(combined) == dictionary and "error" in combined { return combined }
+      if not is-finite-number(combined.si-value) {
+        return calculation-fail(overflow-message, soft: soft)
+      }
+      values.push(combined)
+    }
+  }
+  values.first()
 }
 
-let parse-output-unit(tokens, aliases, strict-units, soft: false) = parse(
-  add-implicit-multiplication(tokens),
-  aliases: aliases,
-  custom-units: true,
-  strict-units: strict-units,
-  soft: soft,
-)
+let parse-output-unit(tokens, aliases, strict-units, soft: false) = {
+  if tokens.len() == 1 {
+    let token = tokens.first()
+    if token.len() >= 2 and token.starts-with(text-unit-prefix) and token.ends-with(text-unit-suffix) {
+      return quantity(1.0, preferred: token)
+    }
+    let quoted = token.len() >= 2 and token.starts-with("\"") and token.ends-with("\"")
+    if quoted or is-name(token) {
+      let unit-name = if quoted { quoted-unit-name(token) } else { token }
+      if quoted and unit-name == "Omega" { unit-name = "Ω" }
+      let unit = resolve-unit(aliases.at(unit-name, default: unit-name))
+      if unit != none {
+        let offset = unit.at("offset", default: 0.0)
+        return quantity(
+          unit.scale + offset,
+          dims: unit.dims,
+          preferred: unit-name,
+          affine: if offset == 0.0 { none } else { (scale: unit.scale, offset: offset) },
+        )
+      } else if quoted and not strict-units {
+        return quantity(1.0, preferred: token)
+      }
+    }
+  }
+  parse(
+    add-implicit-multiplication(tokens),
+    aliases: aliases,
+    custom-units: true,
+    strict-units: strict-units,
+    soft: soft,
+  )
+}
+
+// Memoized preferred-unit resolver with an O(1) path for single catalog units.
+let resolve-preferred-unit(output-unit, aliases, strict-units) = {
+  let direct = resolve-unit(aliases.at(output-unit, default: output-unit))
+  if direct != none {
+    let offset = direct.at("offset", default: 0.0)
+    return (scale: direct.scale, offset: offset)
+  }
+  let preferred = parse-output-unit(tokenize(output-unit), aliases, strict-units)
+  if preferred.affine == none {
+    (scale: preferred.si-value, offset: 0.0)
+  } else {
+    (scale: preferred.affine.scale, offset: preferred.affine.offset)
+  }
+}
 
 let normalize-size(size, soft: false) = {
   if size == none { return none }
@@ -6004,8 +5405,8 @@ let normalize-size(size, soft: false) = {
     if not is-dimensionless(parsed) {
       return calculation-fail("size must not contain a physical unit", soft: soft)
     }
-    let compact = source.replace(whitespace-pattern, "")
-    let scientific = compact.match(scientific-pattern)
+    let compact = source.replace(whitespace-pattern(), "")
+    let scientific = compact.match(scientific-pattern())
     if scientific != none {
       let coefficient = scientific.captures.at(0)
       let exponent = scientific.captures.at(1)
@@ -6029,6 +5430,7 @@ let normalize-size(size, soft: false) = {
 }
 
 let normalize-math-unit-tokens(tokens) = {
+  if "Omega" not in tokens and "°" not in tokens and "mu" not in tokens { return tokens }
   let tokens = tokens.map(token => if token == "Omega" { "Ω" } else { token })
   let normalized = ()
   let position = 0
@@ -6060,58 +5462,74 @@ let normalize-math-unit-tokens(tokens) = {
 ///
 /// Use `to`, `=`, or the `unit` argument to request an output unit.
 /// `render: false` leaves `display` empty for callers that render their own.
-let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true, unloaded: (), aliases: (:), strict-units: false, soft: false, render: true, prepared-tokens: none) = {
+let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true, unloaded: (), aliases: (:), strict-units: false, soft: false, render: true, prepared-tokens: none, prepared-scope: none, checked: false) = {
   if type(strict-units) != bool {
     return calculation-fail("strict-units must be a boolean", soft: soft)
   }
-  let normalized-size = normalize-size(size, soft: soft)
+  let normalized-size = if size == none { none } else { normalize-size(size, soft: soft) }
   if (type(normalized-size) == dictionary and "error" in normalized-size) { return normalized-size }
   let size = if normalized-size == none { none } else { normalized-size.value }
   let size-notation = if normalized-size == none { none } else { normalized-size.notation }
   // Preserve quoted Typst math text so `"m"` remains an explicit metre even
   // when the bare name `m` has been unloaded for use as a variable.
-  let source-is-math = type(source) == content and source.func() == math.equation
+  let source-is-math = prepared-tokens == none and type(source) == content and source.func() == math.equation
   let source = if prepared-tokens == none { input-source(source, preserve-text: true) } else { source }
   let raw-tokens = if prepared-tokens == none { tokenize(source) } else { prepared-tokens }
-  let absolute-tokens = absolute-value-tokens(raw-tokens)
-  if absolute-tokens != none { raw-tokens = absolute-tokens }
-  if dot-product-token in raw-tokens {
-    return calculation-fail(dot-product-message, soft: soft)
-  }
-  if raw-tokens.any(is-display-only-token) {
-    return calculation-fail(
-      "display-only mathematical symbols cannot be evaluated as one numeric value",
-      soft: soft,
-    )
-  }
-  let depth = 0
   let conversion-index = none
-  for (index, token) in raw-tokens.enumerate() {
-    if token == "(" { depth += 1 }
-    if token == ")" { depth -= 1 }
-    if token in ("to", "=") and depth == 0 {
-      if conversion-index != none { return calculation-fail("only one output-unit separator is allowed", soft: soft) }
-      conversion-index = index
+  let has-paired = false
+  if not checked {
+    let absolute-tokens = absolute-value-tokens(raw-tokens)
+    if absolute-tokens != none { raw-tokens = absolute-tokens }
+    let depth = 0
+    for (index, token) in raw-tokens.enumerate() {
+      if token == dot-product-token {
+        return calculation-fail(dot-product-message, soft: soft)
+      }
+      if token == "|" or (token.starts-with(math-symbol-prefix) and token.ends-with(math-symbol-suffix)) {
+        return calculation-fail(
+          "display-only mathematical symbols cannot be evaluated as one numeric value",
+          soft: soft,
+        )
+      }
+      if token == "(" { depth += 1 }
+      else if token == ")" { depth -= 1 }
+      else if (token == "to" or token == "=") and depth == 0 {
+        if conversion-index != none { return calculation-fail("only one output-unit separator is allowed", soft: soft) }
+        conversion-index = index
+      } else if (token == "±" or token == "∓") and conversion-index == none {
+        has-paired = true
+      }
     }
-  }
-  if depth != 0 { return calculation-fail("unbalanced parentheses", soft: soft) }
-
-  if conversion-index != none and unit != none {
-    return calculation-fail("use only one of `to`, `=`, or `unit`", soft: soft)
-  }
-  if size != none and conversion-index != none {
-    return calculation-fail("use `size` with the `unit` parameter, not with `to` or `=`", soft: soft)
+    if depth != 0 { return calculation-fail("unbalanced parentheses", soft: soft) }
+    if conversion-index != none and unit != none {
+      return calculation-fail("use only one of `to`, `=`, or `unit`", soft: soft)
+    }
+    if size != none and conversion-index != none {
+      return calculation-fail("use `size` with the `unit` parameter, not with `to` or `=`", soft: soft)
+    }
   }
   let expression-tokens = if conversion-index == none { raw-tokens } else { raw-tokens.slice(0, conversion-index) }
   let target-tokens = if conversion-index != none {
     let tokens = raw-tokens.slice(conversion-index + 1)
     if source-is-math { normalize-math-unit-tokens(tokens) } else { tokens }
   } else if unit != none {
-    let tokens = compact-unit-tokens(tokenize(input-source(unit, preserve-text: true)))
     if type(unit) == content and unit.func() == math.equation {
-      normalize-math-unit-tokens(tokens)
+      let ub = unit.body
+      if ub.func() == source-symbol {
+        let ut = ub.text.trim()
+        if ut.len() == 1 and ut in ascii-letters {
+          (ut,)
+        } else {
+          let direct-unit = math-body-to-tokens(ub, true)
+          normalize-math-unit-tokens(compact-unit-tokens(if direct-unit != none { direct-unit } else { tokenize(input-source(unit, preserve-text: true)) }))
+        }
+      } else {
+        let direct-unit = math-body-to-tokens(ub, true)
+        normalize-math-unit-tokens(compact-unit-tokens(if direct-unit != none { direct-unit } else { tokenize(input-source(unit, preserve-text: true)) }))
+      }
     } else {
-      tokens
+      let unit-str = if type(unit) == str { unit } else { input-source(unit, preserve-text: true) }
+      if unit-str in units { (unit-str,) } else { compact-unit-tokens(tokenize(unit-str)) }
     }
   } else {
     none
@@ -6119,7 +5537,7 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
   if expression-tokens.len() == 0 { return calculation-fail("missing expression before output conversion", soft: soft) }
   if target-tokens != none and target-tokens.len() == 0 { return calculation-fail("missing output unit", soft: soft) }
 
-  if expression-tokens.any(token => token in ("±", "∓")) {
+  if has-paired {
     let branches = ()
     for branch-tokens in paired-sign-branches(raw-tokens) {
       let branch = calculate(
@@ -6149,7 +5567,7 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
       source: source,
     )
     let body = render-tokens(expression-tokens, scope: scope, aliases: aliases)
-    body += h(0.25em) + math.eq + h(0.25em) + render-result(result, aliases: aliases)
+    body += eq-sep + render-result(result, aliases: aliases)
     result.insert("display", math.equation(body, block: block))
     return result
   }
@@ -6162,6 +5580,7 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
     override-opaque: unit != none,
     strict-units: strict-units,
     soft: soft,
+    prepared-scope: prepared-scope,
   )
   if (type(result) == dictionary and "error" in result) { return result }
   let output-unit = result.preferred
@@ -6199,9 +5618,16 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
       }
     }
     // Keep quotes on custom labels so a stored preferred unit can be parsed again.
-    output-unit = target-tokens.map(token => if (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2) and resolve-unit(quoted-unit-name(token)) != none {
-      quoted-unit-name(token)
-    } else { token }).join("")
+    output-unit = if target-tokens.len() == 1 {
+      let tok = target-tokens.first()
+      if tok.len() >= 2 and tok.starts-with("\"") and tok.ends-with("\"") and resolve-unit(tok.slice(1, tok.len() - 1)) != none {
+        tok.slice(1, tok.len() - 1)
+      } else { tok }
+    } else {
+      target-tokens.map(token => if (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2) and resolve-unit(quoted-unit-name(token)) != none {
+        quoted-unit-name(token)
+      } else { token }).join("")
+    }
     output-scale = if target.affine == none { target.si-value } else { target.affine.scale }
     output-offset = if target.affine == none or result.affine-kind == "difference" { 0.0 } else { target.affine.offset }
   } else if output-unit == none and result.opaque.len() > 0 {
@@ -6213,9 +5639,15 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
     }
     output-unit = canonical-unit(result.dims)
   } else if output-unit != none and result.opaque.len() == 0 {
-    let preferred = parse-output-unit(tokenize(output-unit), aliases, strict-units)
-    output-scale = if preferred.affine == none { preferred.si-value } else { preferred.affine.scale }
-    output-offset = if preferred.affine == none or result.affine-kind == "difference" { 0.0 } else { preferred.affine.offset }
+    let direct = if aliases.len() == 0 { units.at(output-unit, default: none) } else { none }
+    if direct != none {
+      output-scale = direct.scale
+      output-offset = if result.affine-kind == "difference" { 0.0 } else { direct.at("offset", default: 0.0) }
+    } else {
+      let preferred = resolve-preferred-unit(output-unit, aliases, strict-units)
+      output-scale = preferred.scale
+      output-offset = if result.affine-kind == "difference" { 0.0 } else { preferred.offset }
+    }
   }
 
   if size != none {
@@ -6245,7 +5677,7 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
       output-scale *= size
       target-tokens = none
     }
-  } else if target-tokens == none and result.dims == dim(length: 1) and output-unit not in aliases {
+  } else if target-tokens == none and result.dims == dim-length-1 and output-unit not in aliases {
     let scaled-unit = auto-length-unit(result.si-value, output-unit)
     if scaled-unit != output-unit {
       output-unit = scaled-unit
@@ -6257,8 +5689,7 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
   if not is-finite-number(exact) or not is-finite-number(result.si-value) {
     return calculation-fail(overflow-message, soft: soft)
   }
-  let counted-tokens = precision-tokens(expression-tokens, scope: scope, aliases: aliases, unloaded: unloaded)
-  let (input-digits, input-significant) = input-precision(counted-tokens, scope)
+  let (input-digits, input-significant) = calculate-input-precision(expression-tokens, scope, aliases, unloaded, prepared-scope: prepared-scope)
   let significant = if type(digits) == dictionary { digits.significant } else { none }
   if significant == auto { significant = input-significant }
   if significant != none {
@@ -6268,30 +5699,24 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
   } else if digits == auto { digits = input-digits }
   let value = calc.round(exact, digits: digits)
   let display = if render {
-    let scientific-output = is-scientific-size-unit(output-unit)
-    let display-body = render-tokens(expression-tokens, scope: scope, aliases: aliases) + h(0.25em) + math.eq + h(0.25em)
+    let num-tokens = display-number-tokens(value, exact: exact, digits: digits, significant-digits: significant)
+    let display-body = render-tokens(expression-tokens, scope: render-scope-names(expression-tokens, scope), aliases: aliases) + h(0.25em) + math.eq + h(0.25em)
     if output-unit != none {
-      let output-tokens = if target-tokens != none { target-tokens } else { tokenize(output-unit) }
-      if scientific-output {
-        display-body += render-tokens(
-          display-number-tokens(value, exact: exact, digits: digits, significant-digits: significant) + ("*",) + output-tokens,
-          aliases: aliases,
-        )
-      } else {
-        let rendered-value = render-tokens(display-number-tokens(value, exact: exact, digits: digits, significant-digits: significant))
-        display-body += rendered-value + unit-gap(output-tokens, aliases: aliases) + render-tokens(output-tokens, aliases: aliases)
-      }
+      let output-tokens = if target-tokens != none { target-tokens } else { unit-tokens-of(output-unit) }
+      display-body += render-scalar-parts(num-tokens, output-unit, output-tokens, aliases: aliases)
     } else {
-      display-body += render-tokens(display-number-tokens(value, exact: exact, digits: digits, significant-digits: significant))
+      display-body += render-tokens(num-tokens)
     }
     math.equation(display-body, block: block)
   }
 
   let public-unit = if output-unit == none {
     none
+  } else if "\"" not in output-unit and text-unit-prefix not in output-unit {
+    output-unit
   } else if text-unit-prefix not in output-unit {
     // Custom labels keep their quotes internally; expose the plain name.
-    output-unit.replace(quoted-text-pattern, found => found.captures.first())
+    output-unit.replace(quoted-text-pattern(), found => found.captures.first())
   } else {
     tokenize(output-unit).map(token => if is-text-unit(token) { text-unit-name(token) } else if is-quoted-unit(token) {
       quoted-unit-name(token)
@@ -6301,7 +5726,7 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
     value: value,
     exact: exact,
     si-value: result.si-value,
-    dimensions: result.dims,
+    dimensions: dims-to-dict(result.dims),
     custom-units: result.opaque,
     affine-kind: result.affine-kind,
     unit: public-unit,
@@ -6315,6 +5740,303 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
     source: source,
     display: display,
   )
+}
+
+// Slim 5-argument memoized scalar evaluator for common stored assignments
+// (no aliases, unloaded names, size, structures, or inline `to`/`=` conversions).
+// Returns `(entry, qty, sub, res-tokens, rendered)` or `(error: ...)`.
+let fast-calculate(tokens, digits, qty-scope, unit, strict-units) = {
+  let count = tokens.len()
+  if count == 0 { return calculation-failure("missing expression before output conversion") }
+  let target-tokens = if unit == none {
+    none
+  } else if type(unit) == content and unit.func() == math.equation {
+    let ub = unit.body
+    if ub.func() == source-symbol {
+      let ut = ub.text.trim()
+      if ut.len() == 1 and ut in ascii-letters {
+        (ut,)
+      } else {
+        let direct-unit = math-body-to-tokens(ub, true)
+        normalize-math-unit-tokens(compact-unit-tokens(if direct-unit != none { direct-unit } else { tokenize(input-source(unit, preserve-text: true)) }))
+      }
+    } else {
+      let direct-unit = math-body-to-tokens(ub, true)
+      normalize-math-unit-tokens(compact-unit-tokens(if direct-unit != none { direct-unit } else { tokenize(input-source(unit, preserve-text: true)) }))
+    }
+  } else {
+    let unit-str = if type(unit) == str { unit } else { input-source(unit, preserve-text: true) }
+    if unit-str in units { (unit-str,) } else { compact-unit-tokens(tokenize(unit-str)) }
+  }
+  if target-tokens != none and target-tokens.len() == 0 {
+    return calculation-failure("missing output unit")
+  }
+
+  let result = none
+  let fast-scale = none
+  let input-digits = 4
+  let input-significant = 4
+
+  if count == 1 {
+    let t0 = tokens.first()
+    let h0 = t0.first()
+    if h0 in digit-chars {
+      let tl = t0.len()
+      let ok0 = if tl == 1 { true }
+        else if tl == 2 { t0.last() in digit-chars }
+        else if tl == 3 { let c1 = t0.slice(1).first(); (c1 == "." or c1 in digit-chars) and t0.last() in digit-chars }
+        else if tl == 4 {
+          let r1 = t0.slice(1)
+          let c1 = r1.first()
+          if c1 == "." { r1.slice(1).first() in digit-chars and t0.last() in digit-chars }
+          else if c1 in digit-chars { let c2 = r1.slice(1).first(); (c2 == "." or c2 in digit-chars) and t0.last() in digit-chars }
+          else { false }
+        } else { native-number-pattern() in t0 }
+      if ok0 {
+        result = (si-value: float(t0), dims: zero-dim, preferred: none, affine: none, affine-kind: none, opaque: (:))
+        fast-scale = 1.0
+        let has-dot = "." in t0
+        input-digits = if not has-dot { 0 } else { tl - t0.position(".") - 1 }
+        input-significant = if h0 != "0" { if has-dot { tl - 1 } else { tl } } else { input-significant-digits(t0) }
+      }
+    }
+  } else if count == 2 {
+    let t0 = tokens.at(0)
+    let t1 = tokens.at(1)
+    let h0 = t0.first()
+    if h0 in digit-chars {
+      let tl = t0.len()
+      let ok0 = if tl == 1 { true }
+        else if tl == 2 { t0.last() in digit-chars }
+        else if tl == 3 { let c1 = t0.slice(1).first(); (c1 == "." or c1 in digit-chars) and t0.last() in digit-chars }
+        else if tl == 4 {
+          let r1 = t0.slice(1)
+          let c1 = r1.first()
+          if c1 == "." { r1.slice(1).first() in digit-chars and t0.last() in digit-chars }
+          else if c1 in digit-chars { let c2 = r1.slice(1).first(); (c2 == "." or c2 in digit-chars) and t0.last() in digit-chars }
+          else { false }
+        } else { native-number-pattern() in t0 }
+      if ok0 {
+        let q1 = t1.len() >= 2 and t1.starts-with("\"") and t1.ends-with("\"")
+        let u1 = if q1 { t1.slice(1, t1.len() - 1) } else { t1 }
+        if q1 and u1 == "Omega" { u1 = "Ω" }
+        if u1 not in qty-scope {
+          let udef = units.at(u1, default: none)
+          if udef != none and udef.at("offset", default: 0.0) == 0.0 {
+            result = (
+              si-value: float(t0) * udef.scale,
+              dims: udef.dims,
+              preferred: u1,
+              affine: none,
+              affine-kind: none,
+              opaque: (:),
+            )
+            fast-scale = udef.scale
+            let has-dot = "." in t0
+            input-digits = if not has-dot { 0 } else { tl - t0.position(".") - 1 }
+            input-significant = if h0 != "0" { if has-dot { tl - 1 } else { tl } } else { input-significant-digits(t0) }
+          }
+        }
+      }
+    }
+  } else if count == 3 {
+    let op = tokens.at(1)
+    if op == "*" or op == "/" or op == "+" or op == "-" {
+      let t0 = tokens.at(0)
+      let t2 = tokens.at(2)
+      if t0 in qty-scope and t2 in qty-scope {
+        let q0 = qty-scope.at(t0)
+        let q2 = qty-scope.at(t2)
+        if q0.opaque.len() == 0 and q2.opaque.len() == 0 {
+          result = apply-op(op, q0, q2, soft: true)
+          if type(result) == dictionary and "error" in result { return result }
+          let p0 = q0.in-d
+          let p2 = q2.in-d
+          input-digits = if p0 != none and p2 != none { calc.min(p0, p2) } else if p0 != none { p0 } else if p2 != none { p2 } else { 4 }
+          let s0 = q0.in-s
+          let s2 = q2.in-s
+          input-significant = if s0 != none and s2 != none { calc.min(s0, s2) } else if s0 != none { s0 } else if s2 != none { s2 } else { 4 }
+        }
+      }
+    }
+  } else if count == 7 and tokens.at(0) == "(" and tokens.at(2) == ")" and tokens.at(3) == "/" and tokens.at(4) == "(" and tokens.at(6) == ")" {
+    let t1 = tokens.at(1)
+    let t5 = tokens.at(5)
+    if t1 in qty-scope and t5 in qty-scope {
+      let q1 = qty-scope.at(t1)
+      let q5 = qty-scope.at(t5)
+      if q1.opaque.len() == 0 and q5.opaque.len() == 0 {
+        result = apply-op("/", q1, q5, soft: true)
+        if type(result) == dictionary and "error" in result { return result }
+        let p1 = q1.in-d
+        let p5 = q5.in-d
+        input-digits = if p1 != none and p5 != none { calc.min(p1, p5) } else if p1 != none { p1 } else if p5 != none { p5 } else { 4 }
+        let s1 = q1.in-s
+        let s5 = q5.in-s
+        input-significant = if s1 != none and s5 != none { calc.min(s1, s5) } else if s1 != none { s1 } else if s5 != none { s5 } else { 4 }
+      }
+    }
+  }
+
+  if result == none {
+    result = parse(
+      add-implicit-multiplication(tokens),
+      override-opaque: unit != none,
+      strict-units: strict-units,
+      soft: true,
+      prepared-scope: qty-scope,
+    )
+    if type(result) == dictionary and "error" in result { return result }
+    let (id, isig) = calculate-input-precision(tokens, (:), (:), (), prepared-scope: qty-scope)
+    input-digits = id
+    input-significant = isig
+  }
+
+  let output-unit = result.preferred
+  let output-scale = if fast-scale != none { fast-scale } else { 1.0 }
+  let output-offset = 0.0
+  if target-tokens != none {
+    let direct-target = if target-tokens.len() == 1 { units.at(target-tokens.first(), default: none) } else { none }
+    if direct-target != none and direct-target.dims == result.dims and result.opaque.len() == 0 {
+      output-unit = target-tokens.first()
+      output-scale = direct-target.scale
+      let off = direct-target.at("offset", default: 0.0)
+      output-offset = if off == 0.0 or result.affine-kind == "difference" { 0.0 } else { off }
+    } else {
+      let target = parse-output-unit(target-tokens, (:), strict-units, soft: true)
+      if type(target) == dictionary and "error" in target { return target }
+      if target.dims != result.dims or target.opaque != result.opaque {
+        if is-dimensionless(result) and not is-dimensionless(target) {
+          let assigned-value = if target.affine == none {
+            result.si-value * target.si-value
+          } else {
+            result.si-value * target.affine.scale + target.affine.offset
+          }
+          result = (
+            si-value: assigned-value,
+            dims: target.dims,
+            preferred: target-tokens.join(""),
+            affine: none,
+            affine-kind: if target.affine == none { none } else { "absolute" },
+            opaque: (:),
+          )
+        } else {
+          let precedence-hint = if "/" in tokens {
+            "; check parentheses around compound denominators"
+          } else {
+            ""
+          }
+          return calculation-failure(
+            "cannot convert " + unit-kind-name(result) + " to " + unit-kind-name(target)
+            + precedence-hint,
+          )
+        }
+      }
+      output-unit = if target-tokens.len() == 1 {
+        let tok = target-tokens.first()
+        if tok.len() >= 2 and tok.starts-with("\"") and tok.ends-with("\"") and resolve-unit(tok.slice(1, tok.len() - 1)) != none {
+          tok.slice(1, tok.len() - 1)
+        } else { tok }
+      } else {
+        target-tokens.map(token => if (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2) and resolve-unit(quoted-unit-name(token)) != none {
+          quoted-unit-name(token)
+        } else { token }).join("")
+      }
+      output-scale = if target.affine == none { target.si-value } else { target.affine.scale }
+      output-offset = if target.affine == none or result.affine-kind == "difference" { 0.0 } else { target.affine.offset }
+    }
+  } else if output-unit == none and result.opaque.len() > 0 {
+    output-unit = canonical-opaque-unit(result.opaque, dims: result.dims)
+  } else if output-unit == none and result.dims != zero-dim {
+    let ambiguity = ambiguous-unit(result.dims)
+    if ambiguity != none {
+      return calculation-failure(ambiguous-unit-message(ambiguity))
+    }
+    output-unit = canonical-unit(result.dims)
+  } else if fast-scale == none and output-unit != none and result.opaque.len() == 0 {
+    let direct = units.at(output-unit, default: none)
+    if direct != none {
+      output-scale = direct.scale
+      output-offset = if result.affine-kind == "difference" { 0.0 } else { direct.at("offset", default: 0.0) }
+    } else {
+      let preferred = resolve-preferred-unit(output-unit, (:), strict-units)
+      output-scale = preferred.scale
+      output-offset = if result.affine-kind == "difference" { 0.0 } else { preferred.offset }
+    }
+  }
+
+  if target-tokens == none and result.dims == dim-length-1 {
+    let scaled-unit = auto-length-unit(result.si-value, output-unit)
+    if scaled-unit != output-unit {
+      output-unit = scaled-unit
+      output-scale = resolve-unit(output-unit).scale
+    }
+  }
+
+  let exact = (result.si-value - output-offset) / output-scale
+  if not is-finite-number(exact) or not is-finite-number(result.si-value) {
+    return calculation-failure(overflow-message)
+  }
+  let significant = if type(digits) == dictionary { digits.significant } else { none }
+  if significant == auto { significant = input-significant }
+  let out-digits = if significant != none {
+    if exact == 0 { significant - 1 } else {
+      significant - 1 - int(calc.floor(calc.log(calc.abs(float(exact)), base: 10)))
+    }
+  } else if digits == auto { input-digits } else { digits }
+  let value = calc.round(exact, digits: out-digits)
+
+  let public-unit = if output-unit == none {
+    none
+  } else if "\"" not in output-unit and text-unit-prefix not in output-unit {
+    output-unit
+  } else if text-unit-prefix not in output-unit {
+    output-unit.replace(quoted-text-pattern(), found => found.captures.first())
+  } else {
+    tokenize(output-unit).map(token => if is-text-unit(token) { text-unit-name(token) } else if is-quoted-unit(token) {
+      quoted-unit-name(token)
+    } else { token }).join("")
+  }
+  let stored-sig = if significant == none { input-significant } else { significant }
+  let entry = (
+    value: value,
+    exact: exact,
+    si-value: result.si-value,
+    dimensions: dims-to-dict(result.dims),
+    custom-units: result.opaque,
+    affine-kind: result.affine-kind,
+    unit: public-unit,
+    unit-source: output-unit,
+    size: none,
+    digits: out-digits,
+    input-digits: input-digits,
+    input-significant-digits: stored-sig,
+    ..if significant == none { (:) } else { (significant-digits: significant) },
+    source: tokens.join(" "),
+    display: none,
+  )
+  let qty = (
+    si-value: result.si-value,
+    dims: result.dims,
+    preferred: output-unit,
+    affine: none,
+    affine-kind: result.affine-kind,
+    opaque: result.opaque,
+    in-d: input-digits,
+    in-s: stored-sig,
+  )
+  let num-tokens = display-number-tokens(value, exact: exact, digits: out-digits, significant-digits: significant)
+  let unit-tokens = if output-unit == none { () } else if output-unit in units { (output-unit,) } else { unit-tokens-of(output-unit) }
+  let sub = if output-unit == none { num-tokens } else { num-tokens + unit-tokens }
+  let res-tokens = if output-unit == none {
+    num-tokens
+  } else if is-scientific-size-unit(output-unit) {
+    num-tokens + ("*",) + unit-tokens
+  } else {
+    sub
+  }
+  let rendered = render-scalar-parts(num-tokens, output-unit, unit-tokens)
+  (entry: entry, qty: qty, sub: sub, res-tokens: res-tokens, rendered: rendered)
 }
 
 /// Create a stateful equation runner with reusable variables.
@@ -6392,6 +6114,22 @@ let calculation-builder(
   // reads it, so a malformed unit on a call that never evaluates (a missing
   // variable, a function definition, display-only math) stays ignored.
   let unit-scope-tokens(unit) = {
+    if type(unit) == content and unit.func() == math.equation {
+      let ub = unit.body
+      if ub.func() == source-symbol {
+        let t = ub.text.trim()
+        if t.len() == 1 and t in ascii-letters { return (t,) }
+      }
+      let direct-unit = math-body-to-tokens(ub, true)
+      if direct-unit != none {
+        if "Omega" in direct-unit or "°" in direct-unit or "mu" in direct-unit {
+          return direct-unit + normalize-math-unit-tokens(direct-unit)
+        }
+        return direct-unit
+      }
+    } else if type(unit) == str and unit in units {
+      return (unit,)
+    }
     let unit-source = if type(unit) == str { unit } else if type(unit) == content and unit.func() == raw {
       unit.text
     } else if type(unit) == content and unit.func() == math.equation {
@@ -6421,138 +6159,282 @@ let calculation-builder(
   }
 
   // Share assignment rendering between context output and state updates.
-  let assignment-body(spec, result, current, aliases) = {
+  // Returns `(body, sub-tokens)` where `sub-tokens` caches scalar display
+  // tokens for future variable substitution.
+  let assignment-body-parts(spec, result, current, aliases, subs: (:), subs-only: false) = {
+    if spec.result-only {
+      return (render-result(result, aliases: aliases, show-unit: spec.show-unit), none)
+    }
     let tokens = spec.tokens
-    let name-scope = current
-    name-scope.insert(spec.name, 0)
-    let labelled-body = render-tokens((spec.name,), scope: name-scope, aliases: aliases) + h(0.25em) + math.eq + h(0.25em) + render-tokens(tokens, scope: current, aliases: aliases)
+    let lhs = if spec.lhs-content != none and (aliases.len() == 0 or spec.name not in aliases) {
+      spec.lhs-content
+    } else {
+      let name-scope = (:)
+      name-scope.insert(spec.name, true)
+      render-tokens((spec.name,), scope: name-scope, aliases: aliases)
+    }
+    let rhs-scope = render-scope-names(tokens, current)
+    let labelled-body = lhs + eq-sep + render-tokens(tokens, scope: rhs-scope, aliases: aliases)
+    let sub-tokens = none
     if spec.show-result {
       let (expanded, has-variables) = if spec.show-substitution {
-        expand-variables(tokens, current, substitute-constants: substitute-constants)
+        if subs-only and subs.len() == 0 {
+          (tokens, false)
+        } else {
+          expand-variables(tokens, current, substitute-constants: substitute-constants, subs: subs, subs-only: subs-only)
+        }
       } else { (tokens, false) }
       if has-variables and spec.show-substitution {
-        labelled-body += h(0.25em) + math.eq + h(0.25em) + render-tokens(expanded, aliases: aliases)
+        labelled-body += eq-sep + render-tokens(expanded, aliases: aliases)
       }
       let last-visible-tokens = if has-variables and spec.show-substitution { expanded } else { tokens }
       let structure-result = (type(result) == dictionary
         and (result.at("vector", default: false) or result.at("matrix", default: false)))
-      if ((structure-result and not structure-equivalent(last-visible-tokens, result))
-        or result.at("alternatives", default: false)
-        or (not structure-result
-          and not equivalent-tokens(last-visible-tokens, result-tokens(result)))) {
-        labelled-body += h(0.25em) + math.eq + h(0.25em) + render-result(result, aliases: aliases, show-unit: spec.show-unit)
+      if structure-result {
+        if not structure-equivalent(last-visible-tokens, result) {
+          labelled-body += eq-sep + render-result(result, aliases: aliases, show-unit: spec.show-unit)
+        }
+      } else if result.at("alternatives", default: false) {
+        labelled-body += eq-sep + render-result(result, aliases: aliases, show-unit: spec.show-unit)
+      } else {
+        let num-tokens = display-number-tokens(
+          result.value,
+          exact: result.at("exact", default: result.value),
+          digits: result.at("digits", default: none),
+          significant-digits: result.at("significant-digits", default: none),
+        )
+        let unit = result.at("unit-source", default: result.unit)
+        let unit-tokens = if unit == none { () } else if unit in units { (unit,) } else { unit-tokens-of(unit) }
+        sub-tokens = if unit == none { num-tokens } else { num-tokens + unit-tokens }
+        let res-tokens = if unit == none {
+          num-tokens
+        } else if is-scientific-size-unit(unit) {
+          num-tokens + ("*",) + unit-tokens
+        } else {
+          sub-tokens
+        }
+        let is-equiv = if last-visible-tokens.len() != res-tokens.len() and "(" not in last-visible-tokens and "(" not in res-tokens {
+          false
+        } else {
+          equivalent-tokens(last-visible-tokens, res-tokens)
+        }
+        if not is-equiv {
+          labelled-body += eq-sep + render-scalar-parts(num-tokens, unit, unit-tokens, aliases: aliases, show-unit: spec.show-unit)
+        }
       }
     }
-    let visible-body = if spec.result-only {
-      render-result(result, aliases: aliases, show-unit: spec.show-unit)
-    } else {
-      labelled-body
-    }
-    visible-body
+    (labelled-body, sub-tokens)
   }
 
-  // Evaluate a stored assignment into the entry that the state keeps. The
-  // update and the context output share these inner call sites, so the same
-  // inputs reuse one memoized calculation and display.
-  let stored-entry(spec, scope, aliases, unloaded, tokens, preserve-target: false) = {
+  let assignment-body(spec, result, current, aliases, subs: (:), subs-only: false) = assignment-body-parts(spec, result, current, aliases, subs: subs, subs-only: subs-only).first()
+
+  // Evaluate a stored assignment into `(entry, sub)`. The update and context
+  // fallback share these inner call sites so identical inputs reuse results.
+  let stored-entry(
+    spec, scope, aliases, unloaded, tokens,
+    preserve-target: false,
+    prepared-scope: none,
+    subs: (:),
+    subs-only: false,
+    skip-structures: false,
+    checked: false,
+  ) = {
     // A completed assignment is in later state reads but not in its own
     // writer's input. It cannot affect an expression that never uses its name.
     if (spec.name not in tokens and ("\"" + spec.name + "\"") not in tokens
-      and not preserve-target and spec.name in scope) {
-      let _ = scope.remove(spec.name)
+      and not preserve-target) {
+      if spec.name in scope { let _ = scope.remove(spec.name) }
+      if prepared-scope != none and spec.name in prepared-scope {
+        let _ = prepared-scope.remove(spec.name)
+      }
     }
-    let result = calculate-expanded(
-      calculate,
-      tokens,
-      spec.precision,
-      scope,
-      spec.unit,
-      spec.size,
-      spec.block,
-      unloaded,
-      aliases,
-      strict-units: strict-units,
-      render: false,
-    )
+    let result = if skip-structures {
+      calculate(
+        tokens.join(" "),
+        digits: spec.precision,
+        scope: if prepared-scope != none { (:) } else { numeric-scope(scope) },
+        unit: spec.unit,
+        size: spec.size,
+        block: spec.block,
+        unloaded: unloaded,
+        aliases: aliases,
+        strict-units: strict-units,
+        soft: true,
+        render: false,
+        prepared-tokens: tokens,
+        prepared-scope: prepared-scope,
+        checked: checked,
+      )
+    } else {
+      calculate-expanded(
+        calculate,
+        tokens,
+        spec.precision,
+        scope,
+        spec.unit,
+        spec.size,
+        spec.block,
+        unloaded,
+        aliases,
+        strict-units: strict-units,
+        render: false,
+      )
+    }
     if type(result) == dictionary and "error" in result { return result }
-    result.insert("display", math.equation(assignment-body(spec, result, scope, aliases), block: spec.block))
+    let render-scope = if prepared-scope != none { prepared-scope } else { scope }
+    let (body, sub-tokens) = assignment-body-parts(spec, result, render-scope, aliases, subs: subs, subs-only: subs-only)
+    result.insert("display", math.equation(body, block: spec.block))
     result.insert("variable", spec.name)
-    if spec.name in unloaded { result.insert("unloaded", true) }
-    result
+    if unloaded.len() > 0 and spec.name in unloaded { result.insert("unloaded", true) }
+    (entry: result, sub: sub-tokens)
   }
 
   // Keep the update function identical when missing inputs become available.
   // Changing recovery writes to captured-result writes requires another layout pass.
   let store-assignment(spec, old) = {
-    let marker = old.at(initial-state-marker-name)
     // Paired signs and display-only symbols never emit this update.
     if spec.has-paired-sign or spec.has-display-symbol {
-      return failed-store(old, marker)
+      return failed-store(old)
     }
+    let st-val = old.value
+    let buckets = st-val.buckets
+    let m = st-val.meta.value
     let name = spec.name
-    let target = state-entry(old.at(name, default: none))
+    let target-bucket-idx = calc.rem(
+      bucket-char-codes.at(name.first(), default: 7) * 13
+        + bucket-char-codes.at(name.last(), default: 11) * 5
+        + name.len(),
+      32,
+    )
+    let target-bucket = buckets.at(target-bucket-idx).value
+    let target-pair = target-bucket.at(name, default: none)
+    let target = if target-pair != none { state-entry(target-pair.at(1)) } else { none }
     let target-is-dictionary = type(target) == dictionary
-    if ((resolve-unit(name) != none or is-built-in-constant(name)
+    let name-is-unit = name in units or (name.len() >= 2 and "_" not in name and resolve-unit(name) != none)
+    if ((name-is-unit or name in built-in-constants
         or (target-is-dictionary and target.at("unit-alias", default: false)))
       and not (target-is-dictionary and target.at("unloaded", default: false) == true)) {
-      return failed-store(old, marker)
+      return failed-store(old)
     }
-    // Inline selection here to avoid hashing the entire growing state again
-    // as an argument to referenced-scope. The traversal matches that helper.
-    let update-scope = {
-      let scope = old
-      let names = spec.scope-names
-      let selected = (:)
-      let seen = (:)
-      // Validate user-supplied initial values first, as in referenced-scope.
-      let marker = scope.at(initial-state-marker-name, default: none)
-      let initial = if type(marker) == dictionary and marker.at("initial-state-marker", default: false) { marker.values } else { (:) }
-      let pending = initial.keys().filter(name => name not in built-in-constants) + names
-      let index = 0
-      while index < pending.len() {
-        let token = pending.at(index)
+    let has-special-state = (m.custom-initial.len() > 0
+      or m.has-aliases or m.has-unloaded or m.has-functions
+      or m.has-structures or m.has-symbolic)
+    if not has-special-state {
+      // Fast scalar path: state holds only packed scalar results and e/pi.
+      let qty-scope = (:)
+      let sub-scope = (:)
+      let s-names = spec.scope-names
+      let scount = s-names.len()
+      // Index 0 is lhs-scope-token (only needed for unloaded/alias checks).
+      let index = 1
+      while index < scount {
+        let token = s-names.at(index)
         index += 1
-        let quoted = token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2
-        let name = if quoted { token.slice(1, token.len() - 1) } else { token }
-        if name in seen { continue }
-        seen.insert(name, true)
-        if quoted and name == "Omega" { pending.push("Ω") }
-        if name not in scope { continue }
-        let item = scope.at(name)
-        let (item, dependencies) = scope-entry(item)
-        selected.insert(name, item)
-        pending += dependencies
+        let sname = if token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2 {
+          token.slice(1, token.len() - 1)
+        } else { token }
+        if sname in qty-scope or sname in units or sname in source-functions { continue }
+        let pair = if sname == name {
+          target-pair
+        } else {
+          let bidx = calc.rem(
+            bucket-char-codes.at(sname.first(), default: 7) * 13
+              + bucket-char-codes.at(sname.last(), default: 11) * 5
+              + sname.len(),
+            32,
+          )
+          buckets.at(bidx).value.at(sname, default: none)
+        }
+        if pair == none { continue }
+        let raw = pair.at(1)
+        if type(raw) == content and raw.func() == metadata {
+          let payload = raw.value
+          if type(payload) == dictionary and payload.at("math-once--packed-entry", default: false) == true and payload.qty != none {
+            qty-scope.insert(sname, payload.qty)
+            if payload.sub != none {
+              sub-scope.insert(sname, payload.sub)
+            } else {
+              let e = payload.entry
+              let nt = display-number-tokens(
+                e.value,
+                exact: e.at("exact", default: e.value),
+                digits: e.at("digits", default: none),
+                significant-digits: e.at("significant-digits", default: none),
+              )
+              let u = e.at("unit-source", default: e.unit)
+              sub-scope.insert(sname, if u == none { nt } else if u in units { nt + (u,) } else { nt + unit-tokens-of(u) })
+            }
+            continue
+          }
+        }
+        if sname in built-in-const-qty {
+          qty-scope.insert(sname, built-in-const-qty.at(sname))
+          if substitute-constants { sub-scope.insert(sname, (str(raw),)) }
+        }
       }
-      selected
+      if missing-variables(spec.tokens, qty-scope, (), aliases: (:)).len() > 0 {
+        return failed-store(old)
+      }
+      let tokens-checked = (not spec.has-absolute-bars
+        and not spec.has-paired-sign
+        and not spec.has-display-symbol
+        and not spec.has-structure-token
+        and not spec.has-conversion
+        and spec.paren-balanced)
+      let stored = stored-entry(
+        spec, (:), (:), (), spec.evaluation-tokens,
+        preserve-target: false,
+        prepared-scope: qty-scope,
+        subs: sub-scope,
+        subs-only: true,
+        skip-structures: not spec.has-structure-token,
+        checked: tokens-checked,
+      )
+      if type(stored) == dictionary and "error" in stored {
+        return failed-store(old)
+      }
+      let entry = stored.entry
+      let entry-seq = if target-pair != none { target-pair.at(0) } else { m.seq }
+      let next-seq = if target-pair != none { m.seq } else { m.seq + 1 }
+      target-bucket.insert(name, (entry-seq, packed-entry(entry, sub: stored.sub)))
+      buckets.at(target-bucket-idx) = metadata(target-bucket)
+      m.insert("last-write", true)
+      m.insert("last-display", entry.display.body)
+      m.insert("seq", next-seq)
+      if type(entry) == dictionary and (entry.at("vector", default: false) or entry.at("matrix", default: false)) {
+        m.insert("has-structures", true)
+      }
+      return metadata((math-once--state: true, buckets: buckets, meta: metadata(m)))
+    }
+    let update-scope = (:)
+    let sub-scope = (:)
+    let seen = (:)
+    let pending = if m.custom-initial.len() > 0 { m.custom-initial + spec.scope-names } else { spec.scope-names }
+    let index = 0
+    while index < pending.len() {
+      let token = pending.at(index)
+      index += 1
+      let quoted = token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2
+      let sname = if quoted { token.slice(1, token.len() - 1) } else { token }
+      if sname in seen { continue }
+      seen.insert(sname, true)
+      if quoted and sname == "Omega" { pending.push("Ω") }
+      let pair = if sname == name { target-pair } else { buckets.at(bucket-index(sname)).value.at(sname, default: none) }
+      if pair == none { continue }
+      let raw = pair.at(1)
+      if type(raw) == content and raw.func() == metadata {
+        let payload = raw.value
+        if type(payload) == dictionary and payload.at("math-once--packed-entry", default: false) == true and payload.sub != none {
+          sub-scope.insert(sname, payload.sub)
+        }
+      }
+      let (item, dependencies) = scope-entry(raw)
+      update-scope.insert(sname, item)
+      if dependencies.len() > 0 { pending += dependencies }
     }
     let update-aliases = (:)
     let update-unloaded = ()
-    for (stored-name, item) in update-scope {
-      if type(item) == dictionary {
-        if item.at("unit-alias", default: false) { update-aliases.insert(stored-name, item.original) }
-        if item.at("unloaded", default: false) == true { update-unloaded.push(stored-name) }
-      }
-    }
-    let update-expansion = expand-function-calls(spec.evaluation-tokens, update-scope)
-    if type(update-expansion) == dictionary and "error" in update-expansion {
-      return failed-store(old, marker)
-    }
-    let update-tokens = update-expansion.first()
-    let update-missing = missing-variables(spec.tokens, update-scope, update-unloaded, aliases: update-aliases)
-    if update-missing.len() > 0 {
-      return failed-store(old, marker)
-    }
-    let update-unit-tokens = if spec.unit == none { () } else { unit-scope-tokens(spec.unit) }
-    let update-rescope = false
-    if update-unit-tokens.len() > 0 {
-      for unit-name in unit-state-names(update-unit-tokens) {
-        if unit-name in old { update-rescope = true; break }
-      }
-    }
-    if update-rescope {
-      update-scope = referenced-scope(spec.scope-tokens + update-unit-tokens, old)
-      update-aliases = (:)
-      update-unloaded = ()
+    if m.has-aliases or m.has-unloaded {
       for (stored-name, item) in update-scope {
         if type(item) == dictionary {
           if item.at("unit-alias", default: false) { update-aliases.insert(stored-name, item.original) }
@@ -6560,16 +6442,242 @@ let calculation-builder(
         }
       }
     }
-    let entry = stored-entry(spec, update-scope, update-aliases, update-unloaded, update-tokens, preserve-target: name in marker.values)
-    if type(entry) == dictionary and "error" in entry {
-      return failed-store(old, marker)
+    let update-tokens = spec.evaluation-tokens
+    let fn-expanded = false
+    if m.has-functions {
+      let update-expansion = expand-function-calls(spec.evaluation-tokens, update-scope)
+      if type(update-expansion) == dictionary and "error" in update-expansion {
+        return failed-store(old)
+      }
+      update-tokens = update-expansion.first()
+      fn-expanded = update-expansion.last()
     }
-    old.insert(name, packed-entry(entry))
-    if not marker.at("last-write", default: false) {
-      marker.insert("last-write", true)
-      old.insert(initial-state-marker-name, marker)
+    let update-missing = missing-variables(spec.tokens, update-scope, update-unloaded, aliases: update-aliases)
+    if update-missing.len() > 0 {
+      return failed-store(old)
     }
-    old
+    if spec.unit != none and (m.has-aliases or m.has-unloaded) {
+      let update-unit-tokens = unit-scope-tokens(spec.unit)
+      let update-rescope = false
+      if update-unit-tokens.len() > 0 {
+        for unit-name in unit-state-names(update-unit-tokens) {
+          if buckets.at(bucket-index(unit-name)).value.at(unit-name, default: none) != none {
+            update-rescope = true
+            break
+          }
+        }
+      }
+      if update-rescope {
+        update-scope = referenced-scope(spec.scope-tokens + update-unit-tokens, old)
+        update-aliases = (:)
+        update-unloaded = ()
+        for (stored-name, item) in update-scope {
+          if type(item) == dictionary {
+            if item.at("unit-alias", default: false) { update-aliases.insert(stored-name, item.original) }
+            if item.at("unloaded", default: false) == true { update-unloaded.push(stored-name) }
+          }
+        }
+      }
+    }
+    let skip-structures = not m.has-structures and not spec.has-structure-token and not fn-expanded
+    let tokens-checked = (not fn-expanded
+      and not spec.has-absolute-bars
+      and not spec.has-paired-sign
+      and not spec.has-display-symbol
+      and not spec.has-structure-token
+      and not spec.has-conversion
+      and spec.paren-balanced)
+    let stored = stored-entry(
+      spec, update-scope, update-aliases, update-unloaded, update-tokens,
+      preserve-target: name in m.initial,
+      subs: sub-scope,
+      skip-structures: skip-structures,
+      checked: tokens-checked,
+    )
+    if type(stored) == dictionary and "error" in stored {
+      return failed-store(old)
+    }
+    let entry = stored.entry
+    let sub-tokens = stored.sub
+    let entry-seq = if target-pair != none { target-pair.at(0) } else { m.seq }
+    let next-seq = if target-pair != none { m.seq } else { m.seq + 1 }
+    target-bucket.insert(name, (entry-seq, packed-entry(entry, sub: sub-tokens)))
+    buckets.at(target-bucket-idx) = metadata(target-bucket)
+    m.insert("last-write", true)
+    m.insert("last-display", entry.display.body)
+    m.insert("seq", next-seq)
+    if type(entry) == dictionary and (entry.at("vector", default: false) or entry.at("matrix", default: false)) {
+      m.insert("has-structures", true)
+    }
+    metadata((math-once--state: true, buckets: buckets, meta: metadata(m)))
+  }
+
+  let expand-fast-spec(fast-spec) = {
+    let (name, lhs-content, tokens, s-names, precision, unit, block) = fast-spec
+    (
+      source: none,
+      source-tokens: none,
+      name: name,
+      lhs-content: lhs-content,
+      stores-result: true,
+      calculated-assignment: false,
+      display-only: false,
+      parsed-function: none,
+      scope-tokens: (s-names.first(),) + tokens,
+      scope-names: s-names,
+      evaluation-tokens: tokens,
+      tokens: tokens,
+      full-symbolic-scope: false,
+      cas-call: none,
+      has-absolute-bars: false,
+      has-paired-sign: false,
+      has-display-symbol: false,
+      has-structure-token: false,
+      has-conversion: false,
+      paren-balanced: true,
+      precision: precision,
+      unit: unit,
+      size: none,
+      block: block,
+      show-result: true,
+      show-substitution: true,
+      show-unit: true,
+      result-only: false,
+    )
+  }
+
+  let store-fast-assignment(fast-spec, old) = {
+    let st-val = old.value
+    let m = st-val.meta.value
+    if (m.custom-initial.len() > 0
+      or m.has-aliases or m.has-unloaded or m.has-functions
+      or m.has-structures or m.has-symbolic) {
+      return store-assignment(expand-fast-spec(fast-spec), old)
+    }
+    let (name, lhs-content, tokens, s-names, precision, unit, block) = fast-spec
+    if name in units or name in built-in-constants or (name.len() >= 2 and "_" not in name and resolve-unit(name) != none) {
+      return failed-store(old)
+    }
+    let buckets = st-val.buckets
+    let target-bucket-idx = calc.rem(
+      bucket-char-codes.at(name.first(), default: 7) * 13
+        + bucket-char-codes.at(name.last(), default: 11) * 5
+        + name.len(),
+      32,
+    )
+    let target-bucket = buckets.at(target-bucket-idx).value
+    let target-pair = target-bucket.at(name, default: none)
+    let qty-scope = (:)
+    let sub-scope = (:)
+    let rhs-scope = (:)
+    let scount = s-names.len()
+    let index = 1
+    while index < scount {
+      let token = s-names.at(index)
+      index += 1
+      let quoted = token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2
+      let sname = if quoted { token.slice(1, token.len() - 1) } else { token }
+      if sname in qty-scope {
+        if not quoted and sname not in rhs-scope { rhs-scope.insert(sname, true) }
+        continue
+      }
+      if sname in units or sname in source-functions { continue }
+      let pair = if sname == name {
+        target-pair
+      } else {
+        let bidx = calc.rem(
+          bucket-char-codes.at(sname.first(), default: 7) * 13
+            + bucket-char-codes.at(sname.last(), default: 11) * 5
+            + sname.len(),
+          32,
+        )
+        buckets.at(bidx).value.at(sname, default: none)
+      }
+      if pair == none {
+        if not quoted and sname != "to" and not (sname.len() >= 2 and "_" not in sname and resolve-unit(sname) != none) {
+          return failed-store(old)
+        }
+        continue
+      }
+      let raw = pair.at(1)
+      if type(raw) == content and raw.func() == metadata {
+        let payload = raw.value
+        if type(payload) == dictionary and payload.at("math-once--packed-entry", default: false) == true and payload.qty != none {
+          qty-scope.insert(sname, payload.qty)
+          if not quoted { rhs-scope.insert(sname, true) }
+          if payload.sub != none {
+            sub-scope.insert(sname, payload.sub)
+          } else {
+            let e = payload.entry
+            let nt = display-number-tokens(
+              e.value,
+              exact: e.at("exact", default: e.value),
+              digits: e.at("digits", default: none),
+              significant-digits: e.at("significant-digits", default: none),
+            )
+            let u = e.at("unit-source", default: e.unit)
+            sub-scope.insert(sname, if u == none { nt } else if u in units { nt + (u,) } else { nt + unit-tokens-of(u) })
+          }
+          continue
+        }
+      }
+      if sname in built-in-const-qty {
+        qty-scope.insert(sname, built-in-const-qty.at(sname))
+        if not quoted { rhs-scope.insert(sname, true) }
+        if substitute-constants { sub-scope.insert(sname, (str(raw),)) }
+      } else {
+        return store-assignment(expand-fast-spec(fast-spec), old)
+      }
+    }
+    let res = fast-calculate(tokens, precision, qty-scope, unit, strict-units)
+    if type(res) == dictionary and "error" in res {
+      return failed-store(old)
+    }
+    let labelled-body = lhs-content + eq-sep + render-tokens(tokens, scope: rhs-scope)
+    let (expanded, has-variables) = if sub-scope.len() == 0 {
+      (tokens, false)
+    } else {
+      expand-variables(tokens, (:), substitute-constants: substitute-constants, subs: sub-scope, subs-only: true)
+    }
+    if has-variables {
+      labelled-body += eq-sep + render-tokens(expanded)
+    }
+    let last-visible-tokens = if has-variables { expanded } else { tokens }
+    let res-tokens = res.res-tokens
+    let is-equiv = if last-visible-tokens == res-tokens {
+      true
+    } else if last-visible-tokens.len() != res-tokens.len() and "(" not in last-visible-tokens and "(" not in res-tokens {
+      false
+    } else if (("/" in last-visible-tokens) != ("/" in res-tokens)
+      or ("*" in last-visible-tokens) != ("*" in res-tokens)
+      or ("+" in last-visible-tokens) != ("+" in res-tokens)
+      or ("^" in last-visible-tokens) != ("^" in res-tokens)) {
+      false
+    } else if last-visible-tokens.len() == 2 and res-tokens.len() == 2 and last-visible-tokens.at(0) == res-tokens.at(0) and last-visible-tokens.at(1) == "\"" + res-tokens.at(1) + "\"" {
+      true
+    } else {
+      equivalent-tokens(last-visible-tokens, res-tokens)
+    }
+    if not is-equiv {
+      labelled-body += eq-sep + res.rendered
+    }
+    let entry = res.entry
+    entry.insert("display", math.equation(labelled-body, block: block))
+    entry.insert("variable", name)
+    let entry-seq = if target-pair != none { target-pair.at(0) } else { m.seq }
+    let next-seq = if target-pair != none { m.seq } else { m.seq + 1 }
+    target-bucket.insert(name, (entry-seq, metadata((
+      math-once--packed-entry: true,
+      entry: entry,
+      qty: res.qty,
+      sub: res.sub,
+      rendered: res.rendered,
+    ))))
+    buckets.at(target-bucket-idx) = metadata(target-bucket)
+    m.insert("last-write", true)
+    m.insert("last-display", labelled-body)
+    m.insert("seq", next-seq)
+    metadata((math-once--state: true, buckets: buckets, meta: metadata(m)))
   }
 
   let store-function(spec, old) = {
@@ -6610,39 +6718,117 @@ let calculation-builder(
     let size = spec.size
     let block = spec.block
     let full-current = variables.get()
+    let st-val = full-current.value
+    let buckets = st-val.buckets
+    let m = st-val.meta.value
+    // Fast path: inline result-only lookup of a single stored scalar variable
+    // whose precision and unit already match the request.
+    if (result-only
+      and name == none
+      and parsed-function == none
+      and not display-only
+      and unit == none
+      and size == none
+      and not has-absolute-bars
+      and not has-paired-sign
+      and not has-display-symbol
+      and tokens.len() == 1
+      and evaluation-tokens.len() == 1
+      and type(spec.precision) == int
+      and m.custom-initial.len() == 0
+      and not m.has-aliases
+      and not m.has-unloaded) {
+      let tok = tokens.first()
+      let bidx = calc.rem(
+        bucket-char-codes.at(tok.first(), default: 7) * 13
+          + bucket-char-codes.at(tok.last(), default: 11) * 5
+          + tok.len(),
+        32,
+      )
+      let pair = buckets.at(bidx).value.at(tok, default: none)
+      if pair != none {
+        let raw = pair.at(1)
+        if type(raw) == content and raw.func() == metadata {
+          let payload = raw.value
+          if (type(payload) == dictionary
+            and payload.at("math-once--packed-entry", default: false) == true
+            and payload.qty != none) {
+            let entry = payload.entry
+            if (entry.at("digits", default: none) == spec.precision
+              and "significant-digits" not in entry
+              and entry.at("size", default: none) == none
+              and entry.at("affine-kind", default: none) == none
+              and entry.at("custom-units", default: (:)).len() == 0
+              and not (payload.qty.dims == dim-length-1 and calc.abs(entry.si-value) > 0 and calc.abs(entry.si-value) < 1)) {
+              if show-unit and payload.at("rendered", default: none) != none {
+                return payload.rendered
+              }
+              return render-result(entry, show-unit: show-unit)
+            }
+          }
+        }
+      }
+    }
+    let has-special-state = (m.custom-initial.len() > 0
+      or m.has-aliases or m.has-unloaded or m.has-functions
+      or m.has-structures or m.has-symbolic)
+    let qty-scope = (:)
+    let sub-scope = (:)
+    let all-pre-normalized = not has-special-state and not full-symbolic-scope
     // As in store-assignment, select entries before calling memoized helpers.
     let current = if full-symbolic-scope { unpack-state(full-current) } else {
-      let scope = full-current
-      let names = spec.scope-names
       let selected = (:)
       let seen = (:)
-      // Validate user-supplied initial values first, as in referenced-scope.
-      let marker = scope.at(initial-state-marker-name, default: none)
-      let initial = if type(marker) == dictionary and marker.at("initial-state-marker", default: false) { marker.values } else { (:) }
-      let pending = initial.keys().filter(name => name not in built-in-constants) + names
+      let pending = if m.custom-initial.len() > 0 { m.custom-initial + spec.scope-names } else { spec.scope-names }
+      let follow-deps = m.has-functions or m.has-aliases or m.has-unloaded or m.has-structures
       let index = 0
       while index < pending.len() {
         let token = pending.at(index)
         index += 1
         let quoted = token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2
-        let name = if quoted { token.slice(1, token.len() - 1) } else { token }
-        if name in seen { continue }
-        seen.insert(name, true)
-        if quoted and name == "Omega" { pending.push("Ω") }
-        if name not in scope { continue }
-        let item = scope.at(name)
-        let (item, dependencies) = scope-entry(item)
-        selected.insert(name, item)
-        pending += dependencies
+        let sname = if quoted { token.slice(1, token.len() - 1) } else { token }
+        if sname in seen { continue }
+        seen.insert(sname, true)
+        if quoted and sname == "Omega" { pending.push("Ω") }
+        let pair = buckets.at(bucket-index(sname)).value.at(sname, default: none)
+        if pair == none { continue }
+        let raw = pair.at(1)
+        if type(raw) == content and raw.func() == metadata {
+          let payload = raw.value
+          if type(payload) == dictionary and payload.at("math-once--packed-entry", default: false) == true {
+            if all-pre-normalized {
+              if payload.qty != none { qty-scope.insert(sname, payload.qty) } else { all-pre-normalized = false }
+            }
+            if payload.sub != none { sub-scope.insert(sname, payload.sub) }
+            let (item, deps) = scope-entry(raw)
+            selected.insert(sname, item)
+            if follow-deps and deps.len() > 0 { pending += deps }
+            continue
+          }
+        }
+        if type(raw) in (int, float, decimal) {
+          selected.insert(sname, raw)
+          if all-pre-normalized {
+            if sname in built-in-const-qty { qty-scope.insert(sname, built-in-const-qty.at(sname)) }
+            else { all-pre-normalized = false }
+          }
+          continue
+        }
+        all-pre-normalized = false
+        let (item, dependencies) = scope-entry(raw)
+        selected.insert(sname, item)
+        if dependencies.len() > 0 { pending += dependencies }
       }
       selected
     }
     let aliases = (:)
     let unloaded = ()
-    for (stored-name, item) in current {
-      if type(item) == dictionary {
-        if item.at("unit-alias", default: false) { aliases.insert(stored-name, item.original) }
-        if item.at("unloaded", default: false) == true { unloaded.push(stored-name) }
+    if m.has-aliases or m.has-unloaded {
+      for (stored-name, item) in current {
+        if type(item) == dictionary {
+          if item.at("unit-alias", default: false) { aliases.insert(stored-name, item.original) }
+          if item.at("unloaded", default: false) == true { unloaded.push(stored-name) }
+        }
       }
     }
     if parsed-function != none {
@@ -6685,7 +6871,7 @@ let calculation-builder(
         builder-error("a display-only expression has no calculated result to show by itself")
       } else {
         let visible-tokens = if calculated-assignment {
-          tokenize(source)
+          if spec.source-tokens != none { spec.source-tokens } else { tokenize(source) }
         } else {
           tokens
         }
@@ -6748,18 +6934,20 @@ let calculation-builder(
       }
       return
     }
-    let function-expansion = if display-only { (evaluation-tokens, false) } else { expand-function-calls(evaluation-tokens, current) }
+    let function-expansion = if display-only or not m.has-functions { (evaluation-tokens, false) } else { expand-function-calls(evaluation-tokens, current) }
     let function-error = if type(function-expansion) == dictionary and "error" in function-expansion { function-expansion.error } else { none }
     let calculation-tokens = if function-error == none { function-expansion.first() } else { tokens }
+    let fn-expanded = function-error == none and function-expansion.last()
     let missing = if display-only { () } else { missing-variables(tokens, current, unloaded, aliases: aliases) }
     let evaluates = not (illegal-assignment or display-only or missing.len() > 0 or function-error != none)
-    if evaluates and unit != none and not full-symbolic-scope {
+    if evaluates and unit != none and not full-symbolic-scope and (m.has-aliases or m.has-unloaded) {
       let unit-tokens = unit-scope-tokens(unit)
       let rescope = false
       for unit-name in unit-state-names(unit-tokens) {
-        if unit-name in full-current { rescope = true; break }
+        if buckets.at(bucket-index(unit-name)).value.at(unit-name, default: none) != none { rescope = true; break }
       }
       if rescope {
+        all-pre-normalized = false
         current = referenced-scope(scope-tokens + unit-tokens, full-current)
         aliases = (:)
         unloaded = ()
@@ -6771,8 +6959,41 @@ let calculation-builder(
         }
       }
     }
+    let skip-structures = not m.has-structures and not spec.has-structure-token and not fn-expanded
+    let tokens-checked = (not fn-expanded
+      and not has-absolute-bars
+      and not has-paired-sign
+      and not has-display-symbol
+      and not spec.has-structure-token
+      and not spec.has-conversion
+      and spec.paren-balanced)
     let result = if not evaluates { none } else if stores-result {
-      stored-entry(spec, current, aliases, unloaded, calculation-tokens, preserve-target: name in full-current.at(initial-state-marker-name).values)
+      let stored = stored-entry(
+        spec, current, aliases, unloaded, calculation-tokens,
+        preserve-target: name in m.initial,
+        prepared-scope: if all-pre-normalized { qty-scope } else { none },
+        subs: sub-scope,
+        skip-structures: skip-structures,
+        checked: tokens-checked,
+      )
+      if type(stored) == dictionary and "error" in stored { stored } else { stored.entry }
+    } else if skip-structures {
+      calculate(
+        calculation-tokens.join(" "),
+        digits: spec.precision,
+        scope: if all-pre-normalized { current } else { numeric-scope(current) },
+        unit: unit,
+        size: size,
+        block: block,
+        unloaded: unloaded,
+        aliases: aliases,
+        strict-units: strict-units,
+        soft: true,
+        render: false,
+        prepared-tokens: calculation-tokens,
+        prepared-scope: if all-pre-normalized { qty-scope } else { none },
+        checked: tokens-checked,
+      )
     } else {
       calculate-expanded(
         calculate,
@@ -6793,34 +7014,37 @@ let calculation-builder(
       and (missing.len() > 0 or function-error != none or calculation-error != none))
 
     if illegal-assignment {
-      if update != none and not has-paired-sign { update-state(variables, update) }
+      if update != none and not has-paired-sign { variables.update(update) }
       builder-error("`" + name + "` is " + reserved-name-kind + " and cannot be used as a variable")
     } else if unresolved-absolute and stores-result {
-      if update != none { update-state(variables, update) }
+      if update != none { variables.update(update) }
       builder-error("a non-numeric absolute-value expression cannot be stored as one value")
     } else if unresolved-absolute {
-      let visible-tokens = if calculated-assignment { tokenize(source) } else { tokens }
+      let visible-tokens = if calculated-assignment {
+        if spec.source-tokens != none { spec.source-tokens } else { tokenize(source) }
+      } else { tokens }
       render-tokens(visible-tokens, scope: current, aliases: aliases)
     } else if missing.len() > 0 and stores-result {
       // Contextual state reads lag behind updates during layout. Queue a
       // second evaluation against the state seen by the update itself so a
       // chain of stored assignments can advance without one layout pass per
       // dependency.
-      if update != none { update-state(variables, update) }
+      if update != none { variables.update(update) }
       builder-error("`" + missing.first() + "` is not set")
     } else if missing.len() > 0 and result-only {
       builder-error("`" + missing.first() + "` is not set, so there is no result to show")
     } else if missing.len() > 0 and (calculated-assignment or has-paired-sign) {
       // Preserve ordinary symbolic equations when their right-hand side
       // cannot be evaluated from known variables, numbers, and units.
-      render-tokens(tokenize(source), scope: current, aliases: aliases)
+      let visible-tokens = if spec.source-tokens != none { spec.source-tokens } else { tokenize(source) }
+      render-tokens(visible-tokens, scope: current, aliases: aliases)
     } else if missing.len() > 0 {
       builder-error("`" + missing.first() + "` is not set")
     } else if function-error != none {
-      if update != none and stores-result { update-state(variables, update) }
+      if update != none and stores-result { variables.update(update) }
       builder-error(function-error)
     } else if calculation-error != none {
-      if update != none and stores-result { update-state(variables, update) }
+      if update != none and stores-result { variables.update(update) }
       builder-error(calculation-error)
     } else if display-only {
       if result-only {
@@ -6831,99 +7055,359 @@ let calculation-builder(
     } else if name != none {
       if stores-result {
         // stored-entry already rendered the display and marked an unloaded name.
-        if update != none { update-state(variables, update) }
+        if update != none { variables.update(update) }
         result.display.body
       } else {
-        assignment-body(spec, result, current, aliases)
+        assignment-body(spec, result, current, aliases, subs: sub-scope)
       }
     } else {
       if result-only {
         return render-result(result, aliases: aliases, show-unit: show-unit)
       }
-      let labelled-body = render-tokens(tokens, scope: current, aliases: aliases)
+      let labelled-body = render-tokens(tokens, scope: render-scope-names(tokens, current), aliases: aliases)
       if (show-substitution
-        and function-expansion.last()
+        and fn-expanded
         and vector-components(calculation-tokens) == none
         and matrix-rows(calculation-tokens) == none) {
-        labelled-body += h(0.25em) + math.eq + h(0.25em) + render-tokens(calculation-tokens, scope: numeric-scope(current), aliases: aliases)
+        labelled-body += eq-sep + render-tokens(calculation-tokens, scope: render-scope-names(calculation-tokens, numeric-scope(current)), aliases: aliases)
       }
       let (expanded, has-variables) = if spec.show-substitution {
-        expand-variables(tokens, current, substitute-constants: substitute-constants)
+        expand-variables(tokens, current, substitute-constants: substitute-constants, subs: sub-scope)
       } else { (tokens, false) }
       if has-variables and show-substitution {
-        labelled-body += h(0.25em) + math.eq + h(0.25em) + render-tokens(expanded, aliases: aliases)
+        labelled-body += eq-sep + render-tokens(expanded, aliases: aliases)
       }
       let last-visible-tokens = if has-variables and show-substitution { expanded } else { tokens }
-      if ((is-structure-result(result) and not structure-equivalent(last-visible-tokens, result))
-        or result.at("alternatives", default: false)
-        or (not is-structure-result(result)
-          and not equivalent-tokens(last-visible-tokens, result-tokens(result)))) {
-        labelled-body += h(0.25em) + math.eq + h(0.25em) + render-result(result, aliases: aliases, show-unit: show-unit)
+      if is-structure-result(result) {
+        if not structure-equivalent(last-visible-tokens, result) {
+          labelled-body += eq-sep + render-result(result, aliases: aliases, show-unit: show-unit)
+        }
+      } else if result.at("alternatives", default: false) {
+        labelled-body += eq-sep + render-result(result, aliases: aliases, show-unit: show-unit)
+      } else {
+        let num-tokens = display-number-tokens(
+          result.value,
+          exact: result.at("exact", default: result.value),
+          digits: result.at("digits", default: none),
+          significant-digits: result.at("significant-digits", default: none),
+        )
+        let unit = result.at("unit-source", default: result.unit)
+        let unit-tokens = if unit == none { () } else if unit in units { (unit,) } else { unit-tokens-of(unit) }
+        let res-tokens = if unit == none {
+          num-tokens
+        } else if is-scientific-size-unit(unit) {
+          num-tokens + ("*",) + unit-tokens
+        } else {
+          num-tokens + unit-tokens
+        }
+        if not equivalent-tokens(last-visible-tokens, res-tokens) {
+          labelled-body += eq-sep + render-scalar-parts(num-tokens, unit, unit-tokens, aliases: aliases, show-unit: show-unit)
+        }
       }
       labelled-body
     }
   }
 
+  let default-digits = digits
+  let default-auto-digits = auto-digits
+  let default-block = block
+  let default-supplement = supplement
+  let default-precision = automatic-precision(digits, auto-digits)
   let variables = builder-state(key, initial: initial-state)
+  let fast-store-body(fast-spec) = {
+    let update = store-fast-assignment.with(fast-spec)
+    [#variables.update(update)#context {
+      if query(here()).len() == 0 { return [] }
+      let m = variables.get().value.meta.value
+      if m.last-write {
+        m.last-display
+      } else {
+        equation-content(expand-fast-spec(fast-spec), variables, none)
+      }
+    }]
+  }
+  let fast-result-only-content(tok, block) = {
+    let st-val = variables.get().value
+    let m = st-val.meta.value
+    if m.custom-initial.len() == 0 and not m.has-aliases and not m.has-unloaded {
+      let bidx = calc.rem(
+        bucket-char-codes.at(tok.first(), default: 7) * 13
+          + bucket-char-codes.at(tok.last(), default: 11) * 5
+          + tok.len(),
+        32,
+      )
+      let pair = st-val.buckets.at(bidx).value.at(tok, default: none)
+      if pair != none {
+        let raw = pair.at(1)
+        if type(raw) == content and raw.func() == metadata {
+          let payload = raw.value
+          if (type(payload) == dictionary
+            and payload.at("math-once--packed-entry", default: false) == true
+            and payload.qty != none) {
+            let entry = payload.entry
+            if (entry.at("digits", default: none) == default-precision
+              and "significant-digits" not in entry
+              and entry.at("size", default: none) == none
+              and entry.at("affine-kind", default: none) == none
+              and entry.at("custom-units", default: (:)).len() == 0
+              and not (payload.qty.dims == dim-length-1 and calc.abs(entry.si-value) > 0 and calc.abs(entry.si-value) < 1)) {
+              if payload.at("rendered", default: none) != none {
+                return payload.rendered
+              }
+              return render-result(entry)
+            }
+          }
+        }
+      }
+    }
+    let spec = (
+      source: none,
+      source-tokens: (tok,),
+      name: none,
+      lhs-content: none,
+      stores-result: false,
+      calculated-assignment: false,
+      display-only: false,
+      parsed-function: none,
+      scope-tokens: (tok,),
+      scope-names: (tok,),
+      evaluation-tokens: (tok,),
+      tokens: (tok,),
+      full-symbolic-scope: false,
+      cas-call: none,
+      has-absolute-bars: false,
+      has-paired-sign: false,
+      has-display-symbol: false,
+      has-structure-token: false,
+      has-conversion: false,
+      paren-balanced: true,
+      precision: default-precision,
+      unit: none,
+      size: none,
+      block: block,
+      show-result: true,
+      show-substitution: true,
+      show-unit: true,
+      result-only: true,
+    )
+    equation-content(spec, variables, none)
+  }
   let runner-options = (
     "digits", "auto-digits", "unit", "size", "show-result", "show-substitution",
     "show-unit", "result-only", "hidden", "block", "label", "caption", "gap", "supplement",
   )
-  (
-    ..args,
-    digits: digits,
-    auto-digits: auto-digits,
-    unit: none,
-    size: none,
-    show-result: true,
-    show-substitution: true,
-    show-unit: true,
-    result-only: false,
-    hidden: false,
-    block: block,
-    label: none,
-    caption: none,
-    gap: 0.65em,
-    supplement: supplement,
-  ) => {
-    if args.pos().len() > 1 {
+  let runner-options-map = (
+    digits: true, auto-digits: true, unit: true, size: true,
+    show-result: true, show-substitution: true, show-unit: true,
+    result-only: true, hidden: true, block: true, label: true,
+    caption: true, gap: true, supplement: true,
+  )
+  (..args) => {
+    let pos = args.pos()
+    if pos.len() > 1 {
       panic("math-once calculate: the runner accepts at most one expression")
     }
-    if type(result-only) != bool {
-      panic("math-once calculation-builder: result-only must be a boolean")
+    let named = args.named()
+    let nlen = named.len()
+    let pre-direct-pack = none
+    if pos.len() == 1 {
+      let raw-source = pos.first()
+      if type(raw-source) == content and raw-source.func() == math.equation {
+        if nlen == 0 or (nlen == 1 and "unit" in named) {
+          let unit = if nlen == 1 { named.at("unit") } else { none }
+          if unit != none {
+            let unit-error = _unit-option-error(unit)
+            if unit-error != none { panic("math-once calculation-builder: " + unit-error) }
+          }
+          pre-direct-pack = math-body-to-tokens(raw-source.body, true, with-meta: true)
+          if pre-direct-pack != none {
+            let (direct-tokens, direct-names, d-bar, d-eq-count, d-has-to, d-struct, d-pdepth) = pre-direct-pack
+            if (direct-tokens.len() >= 3
+              and direct-tokens.at(1) == ":="
+              and not d-bar
+              and not d-struct
+              and d-eq-count == 0
+              and not d-has-to
+              and d-pdepth == 0) {
+              let lhs-tok = direct-tokens.first()
+              let lhs-quoted = lhs-tok.len() >= 2 and lhs-tok.starts-with("\"") and lhs-tok.ends-with("\"")
+              let lhs-name = if lhs-quoted { lhs-tok.slice(1, lhs-tok.len() - 1) } else { lhs-tok }
+              if lhs-name.len() > 0 and lhs-name.first() in ascii-letters {
+                let eval-tokens = direct-tokens.slice(2)
+                if eval-tokens.len() < 3 or eval-tokens.first() not in cas-functions {
+                  let lhs-content = if lhs-name.len() >= 3 and lhs-name.slice(1).first() == "_" {
+                    let sub = lhs-name.slice(2)
+                    if "_" not in sub and sub.first() in digit-chars and "e" not in sub and "E" not in sub {
+                      math.attach(source-symbol(lhs-name.first()), b: text(sub))
+                    } else if not lhs-name.starts-with("arrow_") and lhs-name not in degree-tokens and lhs-name not in source-functions {
+                      native-variable(lhs-name)
+                    } else { none }
+                  } else if not lhs-name.starts-with("arrow_") and lhs-name not in degree-tokens and lhs-name not in source-functions {
+                    if "_" not in lhs-name {
+                      if lhs-name in variable-symbols { source-symbol(variable-symbols.at(lhs-name)) } else { text(lhs-name) }
+                    } else { native-variable(lhs-name) }
+                  } else { none }
+                  if lhs-content != none {
+                    let block = if default-block == auto { raw-source.block } else { default-block }
+                    let body = fast-store-body((lhs-name, lhs-content, eval-tokens, direct-names, default-precision, unit, block))
+                    return if default-supplement == auto {
+                      math.equation(body, block: block)
+                    } else {
+                      math.equation(body, block: block, supplement: default-supplement)
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } else if nlen == 1 and "result-only" in named {
+          let ro = named.at("result-only")
+          if type(ro) != bool {
+            panic("math-once calculation-builder: result-only must be a boolean")
+          }
+          if ro and type(default-precision) == int {
+            let b = raw-source.body
+            let bf = b.func()
+            let tok = if bf == source-symbol {
+              let t = b.text
+              if t.len() == 1 and t in ascii-letters { t } else { none }
+            } else if bf == math.attach and not b.has("tr") and not b.has("tl") and not b.has("br") and not b.has("bl") and not b.has("t") and b.has("b") and b.base.func() == source-symbol {
+              let bt = b.base.text
+              if bt.len() == 1 and bt in ascii-letters and b.b.func() == text {
+                let st = b.b.text
+                let sl = st.len()
+                if (sl == 1 and (st in digit-chars or st in ascii-letters)) or (sl == 2 and st.first() in digit-chars and st.last() in digit-chars) {
+                  bt + "_" + st
+                } else { none }
+              } else { none }
+            } else { none }
+            if tok != none {
+              let block = if default-block == auto { false } else { default-block }
+              let body = context fast-result-only-content(tok, block)
+              return if default-supplement == auto {
+                math.equation(body, block: block)
+              } else {
+                math.equation(body, block: block, supplement: default-supplement)
+              }
+            }
+          }
+        }
+      }
     }
-    if not valid-digits(digits) {
-      panic("math-once calculation-builder: " + digits-message)
+    let call-digits = default-digits
+    let call-auto-digits = default-auto-digits
+    let unit = none
+    let size = none
+    let show-result = true
+    let show-substitution = true
+    let show-unit = true
+    let result-only = false
+    let hidden = false
+    let call-block = default-block
+    let label = none
+    let caption = none
+    let gap = 0.65em
+    let call-supplement = default-supplement
+    if nlen == 1 and "unit" in named {
+      unit = named.at("unit")
+      if unit != none {
+        let unit-error = _unit-option-error(unit)
+        if unit-error != none { panic("math-once calculation-builder: " + unit-error) }
+      }
+    } else if nlen == 1 and "result-only" in named {
+      result-only = named.at("result-only")
+      if type(result-only) != bool {
+        panic("math-once calculation-builder: result-only must be a boolean")
+      }
+    } else if nlen > 0 {
+      if "result-only" in named {
+        result-only = named.at("result-only")
+        if type(result-only) != bool {
+          panic("math-once calculation-builder: result-only must be a boolean")
+        }
+      }
+      if "digits" in named {
+        call-digits = named.at("digits")
+        if call-digits != default-digits and not valid-digits(call-digits) {
+          panic("math-once calculation-builder: " + digits-message)
+        }
+      }
+      if "show-substitution" in named {
+        show-substitution = named.at("show-substitution")
+        if type(show-substitution) != bool {
+          panic("math-once calculation-builder: show-substitution must be a boolean")
+        }
+      }
+      if "show-unit" in named {
+        show-unit = named.at("show-unit")
+        if type(show-unit) != bool {
+          panic("math-once calculation-builder: show-unit must be a boolean")
+        }
+      }
+      for k in named.keys() {
+        if k not in runner-options-map {
+          panic(
+            "math-once calculation-builder: unknown option `" + k + ":`; the options are "
+            + runner-options.map(option => "`" + option + ":`").join(", "),
+          )
+        }
+      }
+      if "unit" in named {
+        unit = named.at("unit")
+        if unit != none {
+          let unit-error = _unit-option-error(unit)
+          if unit-error != none { panic("math-once calculation-builder: " + unit-error) }
+        }
+      }
+      if "size" in named { size = named.at("size") }
+      if "show-result" in named {
+        show-result = named.at("show-result")
+        if type(show-result) != bool {
+          panic("math-once calculation-builder: show-result must be a boolean")
+        }
+      }
+      if "label" in named {
+        label = named.at("label")
+        if label != none {
+          let error = _label-option-error(label)
+          if error != none { panic("math-once calculation-builder: " + error) }
+        }
+      }
+      if "gap" in named {
+        gap = named.at("gap")
+        if gap != 0.65em {
+          let error = _gap-option-error(gap)
+          if error != none { panic("math-once calculation-builder: " + error) }
+        }
+      }
+      if "supplement" in named {
+        call-supplement = named.at("supplement")
+        if call-supplement != default-supplement {
+          let error = _supplement-option-error(call-supplement)
+          if error != none { panic("math-once calculation-builder: " + error) }
+        }
+      }
+      if "hidden" in named {
+        hidden = named.at("hidden")
+        if type(hidden) != bool {
+          panic("math-once calculation-builder: hidden must be a boolean")
+        }
+      }
+      if "auto-digits" in named {
+        call-auto-digits = named.at("auto-digits")
+        if call-auto-digits != default-auto-digits and not valid-auto-digits(call-auto-digits) {
+          return builder-error(auto-digits-message)
+        }
+      }
+      if "block" in named {
+        call-block = named.at("block")
+        if call-block != default-block and call-block != auto and type(call-block) != bool {
+          panic("math-once calculation-builder: block must be auto or a boolean")
+        }
+      }
+      if "caption" in named { caption = named.at("caption") }
     }
-    if type(show-substitution) != bool {
-      panic("math-once calculation-builder: show-substitution must be a boolean")
-    }
-    if type(show-unit) != bool {
-      panic("math-once calculation-builder: show-unit must be a boolean")
-    }
-    let unknown = args.named().keys()
-    if unknown.len() > 0 {
-      panic(
-        "math-once calculation-builder: unknown option `" + unknown.first() + ":`; the options are "
-        + runner-options.map(option => "`" + option + ":`").join(", "),
-      )
-    }
-    let unit-error = _unit-option-error(unit)
-    if unit-error != none { panic("math-once calculation-builder: " + unit-error) }
-    if type(show-result) != bool {
-      panic("math-once calculation-builder: show-result must be a boolean")
-    }
-    for error in (_label-option-error(label), _gap-option-error(gap), _supplement-option-error(supplement)) {
-      if error != none { panic("math-once calculation-builder: " + error) }
-    }
-    if type(hidden) != bool {
-      panic("math-once calculation-builder: hidden must be a boolean")
-    }
-    if not valid-auto-digits(auto-digits) {
-      return builder-error(auto-digits-message)
-    }
-    let source = args.pos().at(0, default: none)
-    if source == none {
+    if pos.len() == 0 {
       let visible = (:)
       for (name, value) in unpack-state(variables.get()) {
         if (not is-unloaded-marker(value)
@@ -6935,34 +7419,169 @@ let calculation-builder(
       }
       return visible
     }
-
-    let source-block = if type(source) == content and source.func() == math.equation {
-      source.block
-    } else {
-      none
-    }
-    if block != auto and type(block) != bool {
-      panic("math-once calculation-builder: block must be auto or a boolean")
-    }
-    let block = if block == auto {
+    let raw-source = pos.first()
+    let is-math-source = type(raw-source) == content and raw-source.func() == math.equation
+    let source-block = if is-math-source { raw-source.block } else { none }
+    let block = if call-block == auto {
       if result-only { false } else if source-block == none { true } else { source-block }
     } else {
-      block
+      call-block
     }
-    let source = input-source(source, preserve-text: true)
-    let assignment = source.match(assignment-pattern)
-    let stores-result = assignment != none and assignment.captures.at(2) == ":="
-    let parsed-function = if assignment == none { function-definition(source) } else { none }
-    let name = if assignment == none {
-      none
-    } else if assignment.captures.at(0) != none {
-      assignment.captures.at(0)
-    } else {
-      assignment.captures.at(1)
+
+    let source = none
+    let source-tokens = none
+    let is-assignment = false
+    let stores-result = false
+    let parsed-function = none
+    let name = none
+    let display-only = false
+    let evaluation-tokens = none
+    let scope-tokens = none
+    let lhs-scope-token = none
+    let s-names = none
+    let has-absolute-bars = false
+    let has-paired-sign = false
+    let has-math-sym = false
+    let has-structure-token = false
+    let conversion-index = none
+    let paren-balanced = true
+
+    let direct-pack = if pre-direct-pack != none { pre-direct-pack } else if is-math-source { math-body-to-tokens(raw-source.body, true, with-meta: true) } else { none }
+    if direct-pack != none {
+      let (direct-tokens, direct-names, d-bar, d-eq-count, d-has-to, d-struct, d-pdepth) = direct-pack
+      let dlen = direct-tokens.len()
+      if dlen >= 3 and (direct-tokens.at(1) == ":=" or direct-tokens.at(1) == "=") {
+        let lhs-tok = direct-tokens.first()
+        let lhs-quoted = lhs-tok.len() >= 2 and lhs-tok.starts-with("\"") and lhs-tok.ends-with("\"")
+        let lhs-name = if lhs-quoted { lhs-tok.slice(1, lhs-tok.len() - 1) } else { lhs-tok }
+        let lhs-ok = lhs-name.len() > 0 and lhs-name.first() in ascii-letters
+        if lhs-ok {
+          is-assignment = true
+          stores-result = direct-tokens.at(1) == ":="
+          name = lhs-name
+          evaluation-tokens = direct-tokens.slice(2)
+          lhs-scope-token = lhs-tok
+          if not stores-result { source-tokens = direct-tokens }
+          s-names = direct-names
+          has-absolute-bars = d-bar
+          has-structure-token = d-struct
+          paren-balanced = d-pdepth == 0
+          let rhs-has-eq = if stores-result { d-eq-count > 0 } else { d-eq-count > 1 }
+          if d-has-to or rhs-has-eq {
+            let depth = 0
+            let idx = 0
+            let ec = evaluation-tokens.len()
+            while idx < ec {
+              let tok = evaluation-tokens.at(idx)
+              if tok == "(" { depth += 1 }
+              else if tok == ")" { depth -= 1 }
+              else if (tok == "to" or tok == "=") and depth == 0 {
+                conversion-index = idx
+                break
+              }
+              idx += 1
+            }
+          }
+        }
+      }
+      if not is-assignment {
+        if ":=" in direct-tokens {
+          // Function definition or malformed `:=`: use full source parser.
+          direct-pack = none
+        } else {
+          display-only = d-eq-count > 0
+          evaluation-tokens = direct-tokens
+          scope-tokens = direct-tokens
+          source-tokens = direct-tokens
+          s-names = direct-names
+          has-absolute-bars = d-bar
+          has-structure-token = d-struct
+          paren-balanced = d-pdepth == 0
+          if not display-only and d-has-to {
+            let depth = 0
+            let idx = 0
+            let ec = evaluation-tokens.len()
+            while idx < ec {
+              let tok = evaluation-tokens.at(idx)
+              if tok == "(" { depth += 1 }
+              else if tok == ")" { depth -= 1 }
+              else if tok == "to" and depth == 0 {
+                conversion-index = idx
+                break
+              }
+              idx += 1
+            }
+          }
+        }
+      }
     }
-    let expression = if assignment == none { source } else { assignment.captures.at(3) }
-    let display-tokens = if assignment == none { tokenize(source) } else { none }
-    let display-only = display-tokens != none and "=" in display-tokens
+
+    if direct-pack == none {
+      source = input-source(raw-source, preserve-text: true)
+      let assignment = source.match(assignment-pattern())
+      is-assignment = assignment != none
+      stores-result = is-assignment and assignment.captures.at(2) == ":="
+      parsed-function = if not is-assignment { function-definition(source) } else { none }
+      name = if not is-assignment {
+        none
+      } else if assignment.captures.at(0) != none {
+        assignment.captures.at(0)
+      } else {
+        assignment.captures.at(1)
+      }
+      let expression = if not is-assignment { source } else { assignment.captures.at(3) }
+      let display-tokens = if not is-assignment { tokenize(source) } else { none }
+      display-only = display-tokens != none and "=" in display-tokens
+      evaluation-tokens = if not is-assignment { display-tokens } else { tokenize(expression) }
+      if is-assignment {
+        let name-token = if assignment.captures.at(0) != none { "\"" + name + "\"" } else { name }
+        lhs-scope-token = normalized-token(name-token)
+        scope-tokens = (lhs-scope-token,) + evaluation-tokens
+      } else {
+        scope-tokens = display-tokens
+      }
+      s-names = if lhs-scope-token != none { (lhs-scope-token,) } else { () }
+      let depth = 0
+      let eval-count = evaluation-tokens.len()
+      let idx = 0
+      while idx < eval-count {
+        let tok = evaluation-tokens.at(idx)
+        if tok == "(" {
+          depth += 1
+        } else if tok == ")" {
+          depth -= 1
+        } else if tok == "|" {
+          has-absolute-bars = true
+        } else if tok == "±" or tok == "∓" {
+          has-paired-sign = true
+        } else if tok == "=" {
+          if not display-only and conversion-index == none and depth == 0 { conversion-index = idx }
+        } else if tok not in operator-tokens {
+          if tok == "to" and not display-only and conversion-index == none and depth == 0 {
+            conversion-index = idx
+          }
+          let head = tok.first()
+          if head in ascii-letters {
+            if "." not in tok {
+              s-names.push(tok)
+              if tok == "vec" or tok == "mat" or tok == "matrix" { has-structure-token = true }
+            }
+          } else if head == "\"" {
+            if tok.ends-with("\"") { s-names.push(tok) }
+          } else if head == math-symbol-prefix {
+            if tok == dot-product-token {
+              has-structure-token = true
+            } else if tok.ends-with(math-symbol-suffix) {
+              has-math-sym = true
+            }
+          } else if head not in digit-chars and head != "." and head != text-unit-prefix {
+            if name-pattern() in tok { s-names.push(tok) }
+          }
+        }
+        idx += 1
+      }
+      paren-balanced = depth == 0
+    }
 
     if hidden and (not stores-result or parsed-function != none) {
       panic("math-once calculation-builder: hidden requires a stored scalar, vector, or matrix assignment")
@@ -6970,7 +7589,6 @@ let calculation-builder(
     if hidden and (caption != none or label != none) {
       panic("math-once calculation-builder: hidden cannot be combined with caption or label")
     }
-
     if caption != none and not block {
       panic("math-once calculation-builder: captions require block: true")
     }
@@ -6978,113 +7596,140 @@ let calculation-builder(
       panic("math-once calculation-builder: caption must be content, a string, or none")
     }
 
-    // The assignment grammar already validated its left-hand side. Tokenize
-    // its expression once and reuse those tokens for scope selection too.
-    let evaluation-tokens = if assignment == none { display-tokens } else { tokenize(expression) }
-    let scope-tokens = if assignment == none { display-tokens } else {
-      let name-token = if assignment.captures.at(0) != none { "\"" + name + "\"" } else { name }
-      (normalized-token(name-token),) + evaluation-tokens
-    }
-    // CAS substitutions follow dictionary insertion order. Keep that order and
-    // its complete scope until substitution can be made order-independent.
-    let symbolic = symbolic-call(evaluation-tokens)
-    let full-symbolic-scope = symbolic != none
-    // The written and evaluated tokens do not depend on the state, so derive
-    // them once here instead of in every layout pass. The written tokens are
-    // those of expression-tokens(expression): the evaluation tokens before a
-    // top-level conversion.
-    let tokens = if display-only { display-tokens } else {
-      let written = evaluation-tokens
-      let depth = 0
-      for (index, token) in evaluation-tokens.enumerate() {
-        if token == "(" { depth += 1 }
-        if token == ")" { depth -= 1 }
-        if token in ("to", "=") and depth == 0 {
-          written = evaluation-tokens.slice(0, index)
-          break
-        }
-      }
-      written
-    }
-    let has-absolute-bars = "|" in evaluation-tokens
-    let absolute-evaluation-tokens = absolute-value-tokens(evaluation-tokens)
-    if absolute-evaluation-tokens != none { evaluation-tokens = absolute-evaluation-tokens }
-    let cas-call = if display-only { none } else if absolute-evaluation-tokens == none { symbolic } else {
-      symbolic-call(evaluation-tokens)
-    }
-    let has-paired-sign = "±" in evaluation-tokens or "∓" in evaluation-tokens
-    // Only bars and math-symbol tokens can be display-only.
-    let has-display-symbol = false
-    for token in evaluation-tokens {
-      if (token == "|" or token.starts-with(math-symbol-prefix)) and is-display-only-token(token) {
-        has-display-symbol = true
-        break
-      }
-    }
-    let spec = (
-      source: source,
-      name: name,
-      stores-result: stores-result,
-      calculated-assignment: assignment != none and not stores-result,
-      display-only: display-only,
-      parsed-function: parsed-function,
-      scope-tokens: scope-tokens,
-      scope-names: scope-names(scope-tokens),
-      evaluation-tokens: evaluation-tokens,
-      tokens: tokens,
-      full-symbolic-scope: full-symbolic-scope,
-      cas-call: cas-call,
-      has-absolute-bars: has-absolute-bars,
-      has-paired-sign: has-paired-sign,
-      has-display-symbol: has-display-symbol,
-      precision: automatic-precision(digits, auto-digits),
-      unit: unit,
-      size: size,
-      block: block,
-      show-result: show-result,
-      show-substitution: show-substitution,
-      show-unit: show-unit,
-      result-only: result-only,
-    )
-    // Created once here, the update stays identical in every layout pass.
-    let update = if parsed-function != none {
-      store-function.with(spec)
-    } else if stores-result {
-      store-assignment.with(spec)
+    let eval-count = evaluation-tokens.len()
+    let tokens = if display-only or conversion-index == none {
+      evaluation-tokens
     } else {
-      none
+      evaluation-tokens.slice(0, conversion-index)
     }
-    // A stored numeric assignment always emits store-assignment. Once the
-    // update has run, the state after it holds the finished display, so the
-    // equation reads that instead of evaluating and rendering it again.
+    let symbolic = if eval-count >= 3 and evaluation-tokens.first() in cas-functions {
+      symbolic-call(evaluation-tokens)
+    } else { none }
+    let full-symbolic-scope = symbolic != none
+    let has-display-symbol = has-math-sym
+    let cas-call = if display-only { none } else { symbolic }
+    if has-absolute-bars {
+      let absolute-evaluation-tokens = absolute-value-tokens(evaluation-tokens)
+      if absolute-evaluation-tokens != none {
+        evaluation-tokens = absolute-evaluation-tokens
+        if not display-only {
+          cas-call = if evaluation-tokens.len() >= 3 and evaluation-tokens.first() in cas-functions {
+            symbolic-call(evaluation-tokens)
+          } else { none }
+        }
+      } else {
+        has-display-symbol = true
+      }
+    }
+    let precision = if call-digits == default-digits and call-auto-digits == default-auto-digits {
+      default-precision
+    } else {
+      automatic-precision(call-digits, call-auto-digits)
+    }
+    let lhs-content = if name == none {
+      none
+    } else if name.len() >= 3 and name.first() in ascii-letters and name.slice(1).first() == "_" {
+      let sub = name.slice(2)
+      if "_" not in sub and sub.first() in digit-chars and "e" not in sub and "E" not in sub {
+        math.attach(source-symbol(name.first()), b: text(sub))
+      } else if not name.starts-with("arrow_") and name not in degree-tokens and name not in source-functions {
+        native-variable(name)
+      } else { none }
+    } else if not name.starts-with("arrow_") and name not in degree-tokens and name not in source-functions {
+      if "_" not in name {
+        if name in variable-symbols { source-symbol(variable-symbols.at(name)) } else { text(name) }
+      } else { native-variable(name) }
+    } else { none }
+    // A stored numeric assignment always emits an update. Once the update has
+    // run, the state after it holds the finished display, so the equation reads
+    // that instead of evaluating and rendering it again.
     let reads-stored-display = (stores-result
       and parsed-function == none
       and not full-symbolic-scope
       and cas-call == none
       and not has-paired-sign
       and not has-display-symbol)
-    let equation-body = if reads-stored-display {
-      [#variables.update(update)#context {
-        // A new context initially reads the final state. Wait for its own
-        // location before reading the status of the immediately preceding write.
-        if query(here()).len() == 0 { return [] }
-        let current = variables.get()
-        let written = current.at(initial-state-marker-name).at("last-write", default: false)
-        if written {
-          state-entry(current.at(name)).display.body
-        } else {
-          equation-content(spec, variables, none)
-        }
-      }]
+    let is-fast-store = (reads-stored-display
+      and not has-absolute-bars
+      and not has-structure-token
+      and conversion-index == none
+      and paren-balanced
+      and size == none
+      and show-result
+      and show-substitution
+      and show-unit
+      and not result-only
+      and lhs-content != none)
+    let equation-body = if is-fast-store {
+      fast-store-body((name, lhs-content, evaluation-tokens, s-names, precision, unit, block))
     } else {
-      context equation-content(spec, variables, update)
+      let full-scope-tokens = if scope-tokens != none {
+        scope-tokens
+      } else if lhs-scope-token != none {
+        (lhs-scope-token,) + evaluation-tokens
+      } else {
+        evaluation-tokens
+      }
+      let spec = (
+        source: source,
+        source-tokens: source-tokens,
+        name: name,
+        lhs-content: lhs-content,
+        stores-result: stores-result,
+        calculated-assignment: is-assignment and not stores-result,
+        display-only: display-only,
+        parsed-function: parsed-function,
+        scope-tokens: full-scope-tokens,
+        scope-names: s-names,
+        evaluation-tokens: evaluation-tokens,
+        tokens: tokens,
+        full-symbolic-scope: full-symbolic-scope,
+        cas-call: cas-call,
+        has-absolute-bars: has-absolute-bars,
+        has-paired-sign: has-paired-sign,
+        has-display-symbol: has-display-symbol,
+        has-structure-token: has-structure-token,
+        has-conversion: conversion-index != none,
+        paren-balanced: paren-balanced,
+        precision: precision,
+        unit: unit,
+        size: size,
+        block: block,
+        show-result: show-result,
+        show-substitution: show-substitution,
+        show-unit: show-unit,
+        result-only: result-only,
+      )
+      // Created once here, the update stays identical in every layout pass.
+      let update = if parsed-function != none {
+        store-function.with(spec)
+      } else if stores-result {
+        store-assignment.with(spec)
+      } else {
+        none
+      }
+      if reads-stored-display {
+        [#variables.update(update)#context {
+          // A new context initially reads the final state. Wait for its own
+          // location before reading the status of the immediately preceding write.
+          if query(here()).len() == 0 { return [] }
+          let m = variables.get().value.meta.value
+          if m.last-write {
+            m.last-display
+          } else {
+            equation-content(spec, variables, none)
+          }
+        }]
+      } else {
+        context equation-content(spec, variables, update)
+      }
     }
     // Avoid memoizing helpers over a context that captures the runner scope.
     let body = if caption == none { equation-body } else { _captioned-body(equation-body, caption, gap) }
-    let output = if supplement == auto {
+    let output = if call-supplement == auto {
       math.equation(body, block: block)
     } else {
-      math.equation(body, block: block, supplement: supplement)
+      math.equation(body, block: block, supplement: call-supplement)
     }
     if hidden {
       box(width: 0pt, height: 0pt, place(hide[#output]))
@@ -7102,7 +7747,7 @@ let state-name(value, action) = {
     panic("math-once " + action + ": names must be strings or math, such as `$m$`, not " + repr(value))
   }
   let name = input-source(value).trim()
-  if reset-name-pattern not in name {
+  if ascii-ident-pattern() not in name {
     panic(
       "math-once " + action
       + ": names must contain letters and optional letter or number subscripts",
@@ -7115,7 +7760,7 @@ let state-name(value, action) = {
 let reset(key: "math-once-calculation") = {
   let key-error = _key-option-error(key)
   if key-error != none { panic("math-once reset: " + key-error) }
-  builder-state(key).update(builder-initial-state((:)))
+  builder-state(key).update(default-initial-state)
 }
 
 /// Clear selected or all stored values while preserving builder configuration.

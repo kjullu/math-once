@@ -1,5 +1,13 @@
 # Changelog
 
+## Faster calculation and rendering pipeline demo (based on 0.51.0)
+
+- Load `@preview/typcas`, regular expressions, and the packed Typst symbol catalog on demand instead of at module import time. Resolve SI and binary unit prefixes on demand and represent physical dimensions internally as 9-element tuples instead of dictionaries.
+- Replace the recursive expression parser with an iterative shunting-yard parser, add a 5-argument memoized scalar evaluator for common stored assignments, and inline hot arithmetic checks.
+- Convert common Typst math bodies directly into tokens and metadata in one iterative pass, and expand native math rendering to cover powers, fractions, quoted units, and flat sequences without invoking `eval`.
+- Partition persistent builder state into 32 `metadata`-wrapped buckets with cached quantities, substitution tokens, and pre-rendered scalar results, so stored assignments and `result-only` lookups touch only referenced entries and reuse rendered output directly.
+- Update `tools/generate-symbol-catalog.py` to emit the compact lazy symbol catalog format and add `tests/performance-optimizations.typ` to cover the new parser, renderer, precision, and bucketed-state paths. Public APIs and all 161 existing PDF baselines remain unchanged.
+
 ## 0.51.0
 
 - Preserve public result key order when copying stored vectors and matrices, including results supplied through initial-state.
