@@ -122,27 +122,26 @@ def typst_string(value: str) -> str:
 
 def generated_catalog(records: list[Symbol]) -> str:
     canonical = [record for record in records if not record.deprecated]
-    rows = "\n".join(
-        f"  {typst_string(record.path)}: {typst_string(record.value)},"
-        for record in canonical
-    )
-    values: dict[str, str] = {}
-    for record in canonical:
-        values.setdefault(record.value, record.path)
-    value_rows = "\n".join(
-        f"  {typst_string(value)}: {typst_string(name)},"
-        for value, name in values.items()
-    )
+    packed = "\n".join(f"{record.path}\t{record.value}" for record in canonical)
     return (
         f"{CATALOG_START}\n"
         "// Generated from codex 0.2.0's sym.txt for Typst 0.14.2.\n"
         f"// {len(canonical)} canonical named paths; regenerate with tools/generate-symbol-catalog.py.\n"
-        "let typst-symbol-catalog = (\n"
-        f"{rows}\n"
-        ")\n"
-        "let typst-symbol-values = (\n"
-        f"{value_rows}\n"
-        ")\n"
+        "let load-typst-symbols() = {\n"
+        f"  let data = {typst_string(packed)}\n"
+        "  let by-name = (:)\n"
+        "  let by-value = (:)\n"
+        '  for line in data.split("\\n") {\n'
+        '    let pair = line.split("\\t")\n'
+        "    let name = pair.at(0)\n"
+        "    let value = pair.at(1)\n"
+        "    by-name.insert(name, value)\n"
+        "    if value not in by-value { by-value.insert(value, name) }\n"
+        "  }\n"
+        "  (by-name: by-name, by-value: by-value)\n"
+        "}\n"
+        "let typst-symbol-catalog() = load-typst-symbols().by-name\n"
+        "let typst-symbol-values() = load-typst-symbols().by-value\n"
         f"{CATALOG_END}"
     )
 
