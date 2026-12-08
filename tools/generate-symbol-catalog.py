@@ -221,7 +221,9 @@ def main() -> None:
             f"canonical={canonical}, deprecated={deprecated}, math={math}"
         )
 
-    target = args.root / "fallback.typ"
+    target = args.root / "src/fallback.typ"
+    if not target.exists():
+        target = args.root / "fallback.typ"
     if not target.exists():
         target = args.root / "math-once.typ"
     replace_generated(target, generated_catalog(records))

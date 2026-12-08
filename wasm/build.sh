@@ -3,6 +3,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WASM_DIR="$ROOT/wasm"
+OUT_DIR="${1:-$ROOT/build/wasm-artifacts}"
+mkdir -p "$OUT_DIR"
 
 RUSTC="${RUSTC:-$(command -v rustc || echo /nix/store/7ccr4alkm6zx34kq9l2sdw0mzqg69scw-rustc-1.95.0/bin/rustc)}"
 WASM_LD="${WASM_LD:-$(command -v wasm-ld || echo /nix/store/f6w1m5xpz4xci9q3mm2ngbfqmqkkpkb6-lld-21.1.8/bin/wasm-ld)}"
@@ -28,6 +30,20 @@ fi
   -C strip=symbols \
   -C linker="$WASM_LD" \
   "$WASM_DIR/src/lib.rs" \
-  -o "$ROOT/engine.wasm"
+  -o "$OUT_DIR/engine.wasm"
 
-ls -lh "$ROOT/engine.wasm"
+"$RUSTC" \
+  --edition=2024 \
+  --target wasm32-unknown-unknown \
+  --crate-type cdylib \
+  --crate-name math_once_boot \
+  -C opt-level=z \
+  -C lto=fat \
+  -C codegen-units=1 \
+  -C panic=abort \
+  -C strip=symbols \
+  -C linker="$WASM_LD" \
+  "$WASM_DIR/boot/lib.rs" \
+  -o "$OUT_DIR/boot.wasm"
+
+ls -lh "$OUT_DIR/engine.wasm" "$OUT_DIR/boot.wasm"

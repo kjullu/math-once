@@ -7,7 +7,9 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "fallback.typ"
+SOURCE = ROOT / "src/fallback.typ"
+if not SOURCE.exists():
+    SOURCE = ROOT / "fallback.typ"
 if not SOURCE.exists():
     SOURCE = ROOT / "math-once.typ"
 OUT = ROOT / "wasm/src/tables.rs"
