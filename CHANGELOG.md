@@ -1,5 +1,14 @@
 # Changelog
 
+## Faster WebAssembly calculation and rendering engine demo (based on 0.51.0)
+
+- Move scalar expression parsing, unit resolution, evaluation, precision tracking, formatting, and Typst math source generation into a zero-dependency Rust WebAssembly engine (`wasm/src/`), paired with a modular Typst entrypoint (`src/entrypoint.typ`) and lazy fallback module (`src/fallback.typ`) for symbolic CAS, vectors, matrices, user functions, aliases, unloads, standalone `calculate`, and less common options.
+- Add `tools/build.py` and a tiny `#![no_std]` WebAssembly Base85+LZSS unpacker (`wasm/boot/lib.rs`) to compile a self-contained single-file `math-once.typ` bundle by default (requiring no sibling files when copying into projects, local packages, or `typst.app`), while supporting `python3 tools/build.py --split <dir>` to emit separate `math-once.typ`, `engine.wasm`, and `fallback.typ` files for Typst Universe submissions.
+- Optimize the WebAssembly engine for Typst's `wasmi` interpreter using a per-call bump arena allocator, a flat linear-scan scope with zero-allocation `e` and `pi` constants, fast IEEE-754 decimal parsing and integer-scaled float formatting, ASCII fast paths for identifier checks, and direct lookup for common SI units.
+- Partition persistent builder state into 32 `metadata`-wrapped buckets with compact tuple-packed WASM entries, top-level write tracking outside `meta`, a single reused `context` display element per builder, a prebuilt math `eval` scope for spacing and common upright units, and lazy `result-only` and `display` construction.
+- Keep `src/fallback.typ` optimized with on-demand `@preview/typcas`, regex, and symbol catalog loading, an iterative shunting-yard parser, 9-element dimension tuples, and direct interoperation with WASM state entries.
+- Update `tools/test.py`, `tools/benchmark-incremental.py`, `tools/speed-test.py`, `tools/generate-symbol-catalog.py`, `.github/workflows/speed-test.yml`, and `README.md` to support both single-file and split builds, and add `tests/performance-optimizations.typ`. Public APIs and all 161 existing PDF baselines remain unchanged.
+
 ## 0.51.0
 
 - Preserve public result key order when copying stored vectors and matrices, including results supplied through initial-state.
