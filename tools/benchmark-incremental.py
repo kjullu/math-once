@@ -31,6 +31,11 @@ def main():
     copied = output / "math-once.typ"
     if implementation != copied:
         shutil.copyfile(implementation, copied)
+    for extra in ("engine.wasm", "fallback.typ"):
+        src = implementation.parent / extra
+        dst = output / extra
+        if src.exists() and src.resolve() != dst:
+            shutil.copyfile(src, dst)
     source = output / "main.typ"
     header = '#import "math-once.typ": calculation-builder, reset\n#let eq = calculation-builder()\n'
 

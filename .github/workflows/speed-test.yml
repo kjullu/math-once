@@ -45,6 +45,9 @@ jobs:
           mkdir -p build
           git fetch --no-tags --depth=1 origin "$BASE_REF"
           git show FETCH_HEAD:math-once.typ > build/baseline-math-once.typ
+          for extra in engine.wasm fallback.typ; do
+            git show "FETCH_HEAD:$extra" > "build/$extra" 2>/dev/null || rm -f "build/$extra"
+          done
 
       - name: Time generated documents
         env:

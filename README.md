@@ -72,7 +72,7 @@ Inline derivative: #eq(`diff(f, x)`, block: false)
 
 ## Install
 
-Copy [`math-once.typ`](math-once.typ) into your project and import its functions:
+Copy [`math-once.typ`](math-once.typ), [`engine.wasm`](engine.wasm), and [`fallback.typ`](fallback.typ) into your project and import its functions:
 
 ```typ
 #import "math-once.typ": *
@@ -86,7 +86,7 @@ When installed as a local Typst package, use:
 
 > `*` imports all exported names. You can instead list only the [functions](doc/README.md#functions) you need, for example `#import "math-once.typ": calculation-builder`.
 
-The package is implemented entirely in Typst. Symbolic builder operations use
+The package uses a zero-dependency WebAssembly plugin (`engine.wasm`, built from `wasm/`) for scalar calculations alongside a pure-Typst fallback module (`fallback.typ`). Symbolic builder operations use
 the pinned `@preview/typcas:0.2.3` dependency, which Typst downloads and caches
 through the normal package system. See [third-party notices](THIRD-PARTY.md).
 

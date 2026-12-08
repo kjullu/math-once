@@ -132,9 +132,11 @@ def main():
         packages = work / "packages"
         local = packages / "local" / package["name"] / package["version"]
         local.mkdir(parents=True)
-        # The distributed implementation is currently a single source file.
         for filename in (package["entrypoint"], "typst.toml"):
             shutil.copyfile(root / filename, local / filename)
+        for extra in ("engine.wasm", "fallback.typ"):
+            if (root / extra).exists():
+                shutil.copyfile(root / extra, local / extra)
         for fixture in fixtures:
             relative = fixture.relative_to(root)
             diagnostic = expected.get(fixture.name) if fixture.parent.name == "errors" else None

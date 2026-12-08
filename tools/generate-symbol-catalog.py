@@ -221,8 +221,10 @@ def main() -> None:
             f"canonical={canonical}, deprecated={deprecated}, math={math}"
         )
 
-    math_once = args.root / "math-once.typ"
-    replace_generated(math_once, generated_catalog(records))
+    target = args.root / "fallback.typ"
+    if not target.exists():
+        target = args.root / "math-once.typ"
+    replace_generated(target, generated_catalog(records))
     (args.root / "tests" / "all-mathematical-symbols.typ").write_text(generated_test(records))
 
 

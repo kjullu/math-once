@@ -204,6 +204,11 @@ def main():
         copied = output / "baseline-math-once.typ"
         if args.baseline.resolve() != copied:
             shutil.copyfile(args.baseline, copied)
+        for extra in ("engine.wasm", "fallback.typ"):
+            src = args.baseline.resolve().parent / extra
+            dst = output / extra
+            if src.exists() and src.resolve() != dst:
+                shutil.copyfile(src, dst)
         baseline_header = math_once_header("/" + copied.relative_to(root).as_posix())
 
     def measure(name, text):

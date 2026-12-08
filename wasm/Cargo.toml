@@ -1,0 +1,16 @@
+[package]
+name = "math-once-engine"
+version = "0.51.0"
+edition = "2024"
+license = "MIT"
+description = "WebAssembly calculation and formatting engine for math-once."
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
