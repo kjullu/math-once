@@ -1,0 +1,14 @@
+[package]
+name = "math-once-engine"
+version = "0.52.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

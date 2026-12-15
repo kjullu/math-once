@@ -1,5 +1,12 @@
 # Changelog
 
+## WebAssembly calculation engine demo (based on 0.52.0)
+
+- **Breaking**: `math-once.typ` no longer re-exports `cas` at top level because `@preview/typcas:0.2.3` is now loaded lazily only when a document evaluates a symbolic CAS call. If a document imported `cas` directly from `math-once.typ`, import it from `@preview/typcas:0.2.3` instead (`#import "@preview/typcas:0.2.3": cas`).
+- Replaced the pure-Typst calculation engine with a zero-dependency Rust/WebAssembly evaluator (`engine/`) embedded directly inside the single distributable `math-once.typ` file via a ~1 KB base64 boot plugin, keeping single-file installation for Typst Web App and local imports with no external `.wasm` file required.
+- Batched builder evaluation per `#reset()`-delimited section into a single WebAssembly call using bounded metadata queries, preserving exact PDF output across all 80 PDF baselines and 83 error fixtures while reducing compile times (in local benchmarks: 500-equation cold compiles 1.97 s -> 0.90 s, ~2.2x faster total and ~3.3x lower overhead above plain Typst math; 500 standalone `calculate()` calls 2.34 s -> 0.88 s, ~2.7x faster; watch-mode last-section edits 110 ms -> 65 ms).
+- Added reproducible build tooling (`tools/build-wasm.py` with `--check`), updated `tools/generate-symbol-catalog.py` to write `engine/src/symbols_data.rs`, and added Rust unit tests plus isolated single-file Python tests (`tools/tests/test_single_file_wasm.py`).
+
 ## 0.52.0
 
 - Added `approx:` to `calculate`, `calculation-builder`, and each runner call. `false` (the default) keeps `=` in front of the result, `true` shows `≈`, and `auto` shows `≈` only when the shown result was rounded, so `10/3` with `digits: 2` shows `≈ 3.33` while `2 ⋅ 1.25` still shows `= 2.5`. Substitution steps keep `=`, symbolic results always use `=`, and vectors, matrices, and `±` results use `≈` when any shown number was rounded. When a stored value is shown on its own, such as `x_1` after `x_1 := 1/3`, the substitution step is the result and takes the sign. Values other than `true`, `false`, or `auto` fail with "approx must be true, false, or auto".
