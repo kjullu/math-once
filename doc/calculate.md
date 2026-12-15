@@ -23,6 +23,7 @@ content and a reusable result.
 calculate(
   source,
   digits: 4,
+  auto-digits: auto,
   scope: (:),
   unit: none,
   size: none,
@@ -72,9 +73,9 @@ Set `strict-units: true` to reject unknown quoted names. This catches spellings 
 
 ### `digits`
 
-`int` or `auto` — optional, named — default: `4`
+`int` or `auto` — optional, named — default: `4`, or `auto` when `auto-digits` is `"significant"`
 
-The number of decimal places used for `result.value` and the rendered result.
+The number of decimal places used for `result.value` and the rendered result. With `auto`, precision follows the inputs: the fewest significant figures by default, or the fewest decimal places with `auto-digits: "decimal"`.
 The unrounded value remains available through `result.exact` and
 `result.si-value`.
 
@@ -92,7 +93,7 @@ needed to show that precision. Exact values are not padded with zeros.
 // 1 m / 3 = 0.33 m
 ```
 
-With `digits: auto`, the result uses the fewest decimal places among the numeric literals and referenced scope values. For example, `1.2 + 3.456` becomes `4.7`, while `1 + 3.456` becomes `4`. This rule applies to every operation, including multiplication and division; it does not implement significant-figure rules.
+With `digits: auto` and `auto-digits: "decimal"`, the result uses the fewest decimal places among the numeric literals and referenced scope values. For example, `1.2 + 3.456` becomes `4.7`, while `1 + 3.456` becomes `4`. This rule applies to every operation, including multiplication and division; it does not implement significant-figure rules.
 
 Written trailing zeros count: `1.20` has two decimal places. Scientific notation counts after applying its exponent, so `1.20e-2` has four decimal places.
 
@@ -103,7 +104,7 @@ Unused scope values, unit conversion factors, and output-unit syntax do not affe
 Whole-number formula constants that multiply or divide are exact too, so the `1` and `3` in `1/3 * m * L^2` and the `2` in `2 x` do not count. Signs and parentheses around the constant do not matter, so `x / (-2)` keeps the precision of `x`. A whole number still counts when a unit follows it, as in `12 m * 1.5`, `12 * m^2`, or `3 / s`, or when it is multiplied by a unit on its own, as in `"kg" * 3`, when it is added or subtracted, as in `1 + 3.456`, or when it is a function argument, as in `sin(30)`. The same applies to a whole number that scales a vector or matrix, as in `2 * v`. A unit before the number belongs to another value, so the `12` in `1.234 m * 12` is exact. To make a whole number limit the precision, give it a unit, pass it through `scope`, or set `digits` explicitly. Expressions without numeric inputs use four decimal places. Rounding happens in the chosen output unit.
 
 ```typ
-#calculate(`1.2 + 3.456`, digits: auto).display
+#calculate(`1.2 + 3.456`, digits: auto, auto-digits: "decimal").display
 // 1.2 + 3.456 = 4.7
 ```
 

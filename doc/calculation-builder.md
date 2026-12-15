@@ -220,7 +220,7 @@ calculation-builder(
   initial-state: (:),
   key: "math-once-calculation",
   digits: 4,
-  auto-digits: "decimal",
+  auto-digits: auto,
   block: auto,
   supplement: auto,
   strict: false,
@@ -260,9 +260,9 @@ The key used for Typst state. Give each independent runner a unique key.
 
 ### `digits`
 
-`int` or `auto` — optional, named — default: `4`
+`int` or `auto` — optional, named — default: `4`, or `auto` when `auto-digits` is `"significant"`
 
-Use `auto` to choose the fewest decimal places among the inputs used by each call, as described under [calculate digits](calculate.md#digits). Stored results retain their input precision for subsequent calls.
+With `auto`, each call follows the input precision chosen by [`auto-digits`](#auto-digits): the fewest significant figures by default, or the fewest decimal places as described under [calculate digits](calculate.md#digits). Stored results retain their input precision for subsequent calls.
 
 The default number of displayed decimal places for runner calls. A call can
 override it. In ordinary decimal notation, when rounding changes the value, the rendered result keeps any
@@ -280,12 +280,12 @@ trailing zeros: `digits: 8` shows $1.28000000 dot 10^(-6)$.
 
 ### `auto-digits`
 
-`"decimal"` or `"significant"`, optional, named, default: `"decimal"`.
+`auto`, `"decimal"` or `"significant"`, optional, named, default: `auto`.
 
-Choose how `digits: auto` determines precision. `"decimal"` keeps the existing behavior of using the fewest input decimal places. `"significant"` instead uses the fewest input significant figures, including after unit conversion. A fixed integer `digits` still means decimal places in either mode. Calculations always reuse exact stored values.
+Choose how `digits: auto` determines precision. `auto` and `"significant"` use the fewest input significant figures, including after unit conversion, so `1.5 mol * 20.8 J/(mol*K) * 300 K to kJ` with `digits: auto` shows `9.4 kJ`. `"decimal"` uses the fewest input decimal places instead, counted in the output unit, which gives `9 kJ` for the same calculation. With `auto` or `"decimal"`, an unset `digits` means 4 decimal places; with `"significant"`, it means `digits: auto`. A fixed integer `digits` still means decimal places in either mode. Calculations always reuse exact stored values.
 
 ```typ
-#let eq = calculation-builder(digits: auto, auto-digits: "significant")
+#let eq = calculation-builder(digits: auto)
 #eq(`torque := 4.00 cm * 8.00 N to N*m`) // 0.320 N m
 #eq(`tiny := 0.000001280`) // 1.280 × 10^(-6)
 #eq(`1 / 3`, digits: 3) // 0.333, fixed decimal places

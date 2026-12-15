@@ -1,4 +1,4 @@
-// math-once v0.52.1
+// Significant digits by default (0.52.1)
 // Reusable calculations with a unit-aware evaluator.
 
 #import "@preview/typcas:0.2.3": cas
@@ -3616,8 +3616,8 @@ let input-precision(tokens, scope) = {
     if significant.len() == 0 { 4 } else { calc.min(..significant) })
 }
 
-let valid-auto-digits(auto-digits) = auto-digits in ("decimal", "significant")
-let auto-digits-message = "auto-digits must be decimal or significant"
+let valid-auto-digits(auto-digits) = auto-digits in (auto, "decimal", "significant")
+let auto-digits-message = "auto-digits must be auto, decimal or significant"
 // Typst's rounding only takes whole numbers of places; anything else would stop
 // compilation with an internal type error.
 let valid-digits(digits) = (digits == none or digits == auto or type(digits) == int
@@ -3625,8 +3625,9 @@ let valid-digits(digits) = (digits == none or digits == auto or type(digits) == 
     and (digits.significant == auto or type(digits.significant) == int)))
 let digits-message = "digits must be auto or a whole number"
 
-// Unset digits (`none`) follow the rounding mode: significant mode rounds
-// automatically, decimal mode keeps the long-standing default of 4 places.
+// Unset digits (`none`) follow the rounding mode: an explicit significant mode
+// rounds automatically, while the default (`auto`) and decimal mode keep the
+// long-standing default of 4 places.
 let default-digits(digits, auto-digits) = if digits != none { digits } else if auto-digits == "significant" { auto } else { 4 }
 
 // Carry the automatic mode through scalar, paired, and structure evaluation.
@@ -3634,7 +3635,8 @@ let automatic-precision(digits, auto-digits) = {
   if not valid-auto-digits(auto-digits) { panic("math-once: " + auto-digits-message) }
   if not valid-digits(digits) { panic("math-once: " + digits-message) }
   let digits = default-digits(digits, auto-digits)
-  if digits == auto and auto-digits == "significant" { (significant: auto) } else { digits }
+  // The default mode counts significant figures once `digits: auto` is used.
+  if digits == auto and auto-digits != "decimal" { (significant: auto) } else { digits }
 }
 
 let is-name(token) = name-pattern in token
@@ -6424,7 +6426,7 @@ let calculation-builder(
   initial-state: (:),
   key: "math-once-calculation",
   digits: none,
-  auto-digits: "decimal",
+  auto-digits: auto,
   block: auto,
   supplement: auto,
   strict: false,
@@ -7480,8 +7482,9 @@ let rename-unit(from, to, key: "math-once-calculation") = {
 /// - `digits`: Decimal places, or `auto` for automatic input precision.
 ///   Default: `4`, or `auto` when `auto-digits` is "significant".
 /// - `auto-digits`: How `digits: auto` counts input precision: "decimal"
-///   for decimal places or "significant" for significant figures.
-///   Default: "decimal".
+///   for decimal places or "significant" for significant figures. `auto`
+///   counts significant figures but keeps the default of 4 decimal places
+///   when `digits` is not set. Default: `auto`.
 /// - `scope`: Numbers or earlier calculate results available as variables.
 ///   Unit names are reserved and cannot be used as variable names. Stateful
 ///   calculation builders also reserve their built-in `e` and `pi` constants.
@@ -7501,7 +7504,7 @@ let rename-unit(from, to, key: "math-once-calculation") = {
 /// `dimensions`, `unit`, `size`, and `source`.
 /// A paired-sign expression instead returns `alternatives: true`, `display`,
 /// and tuples named `branches`, `values`, `exacts`, `si-values`, and `units`.
-#let calculate(source, digits: none, auto-digits: "decimal", scope: (:), unit: none, size: none, block: true, strict-units: false, approx: false) = {
+#let calculate(source, digits: none, auto-digits: auto, scope: (:), unit: none, size: none, block: true, strict-units: false, approx: false) = {
   if not (_engine.valid-approx)(approx) { panic("math-once calculate: " + _engine.approx-message) }
   let unit-error = _unit-option-error(unit)
   if unit-error != none { panic("math-once calculate: " + unit-error) }
@@ -7533,8 +7536,10 @@ let rename-unit(from, to, key: "math-once-calculation") = {
 /// - `digits`: Default decimal places for runner calls, or `auto`. Default:
 ///   `4`, or `auto` when `auto-digits` is "significant".
 /// - `auto-digits`: How `digits: auto` counts input precision: "decimal"
-///   for decimal places or "significant" for significant figures. Fixed
-///   integer `digits` settings are unchanged. Default: "decimal".
+///   for decimal places or "significant" for significant figures. `auto`
+///   counts significant figures but keeps the default of 4 decimal places
+///   when `digits` is not set. Fixed integer `digits` settings are unchanged.
+///   Default: `auto`.
 /// - `block`: `auto` follows Typst math input (`$x$` inline, `$ x $` block)
 ///   and keeps raw/string input centered. A boolean forces the layout.
 ///   Default: `auto`.
@@ -7575,7 +7580,7 @@ let rename-unit(from, to, key: "math-once-calculation") = {
   initial-state: (:),
   key: "math-once-calculation",
   digits: none,
-  auto-digits: "decimal",
+  auto-digits: auto,
   block: auto,
   supplement: auto,
   strict: false,
