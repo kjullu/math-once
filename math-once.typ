@@ -1,4 +1,4 @@
-// math-once v0.52.0
+// Unloaded vector fix (0.52.0)
 // Reusable calculations with a unit-aware evaluator.
 
 #import "@preview/typcas:0.2.3": cas
@@ -4167,12 +4167,17 @@ let function-call-name(tokens, index) = {
 
 let is-vector-result(result) = type(result) == dictionary and result.at("vector", default: false)
 let is-matrix-result(result) = type(result) == dictionary and result.at("matrix", default: false)
+let is-unloaded(item) = type(item) == dictionary and item.at("unloaded", default: false) == true
+// A bare unload marker holds only marker keys. A value stored under an
+// unloaded name also carries `unloaded`, but has value keys too (scalars use
+// `si-value`, vectors and matrices use `vector`/`matrix` and their items).
+let is-unloaded-marker(item) = is-unloaded(item) and item.keys().all(key => key in ("unloaded", "renamed-unit"))
 let is-structure-result(result) = type(result) == dictionary and (result.at("vector", default: false) or result.at("matrix", default: false))
 
 let numeric-scope(scope) = {
   let result = (:)
   for (name, value) in scope {
-    let unloaded-marker = type(value) == dictionary and value.at("unloaded", default: false) and "si-value" not in value
+    let unloaded-marker = is-unloaded-marker(value)
     let unit-alias = type(value) == dictionary and value.at("unit-alias", default: false)
     let initial-state-marker = type(value) == dictionary and value.at("initial-state-marker", default: false)
     let stored-function = type(value) == dictionary and value.at("function", default: false)
@@ -4991,7 +4996,7 @@ let expand-variables(tokens, scope, substitute-constants: false) = {
     let item = scope.at(token)
     if (not kept-constant(token, scope, substitute-constants)
       and not (type(item) == dictionary and (
-        (item.at("unloaded", default: false) and "si-value" not in item)
+        is-unloaded-marker(item)
         or item.at("unit-alias", default: false)
         or item.at("symbolic", default: false)
         or item.at("vector", default: false)
@@ -5046,8 +5051,6 @@ let expand-variables(tokens, scope, substitute-constants: false) = {
   (expanded, changed)
 }
 
-let is-unloaded(item) = type(item) == dictionary and item.at("unloaded", default: false) == true
-let is-unloaded-marker(item) = is-unloaded(item) and "si-value" not in item
 let is-unit-alias(item) = type(item) == dictionary and item.at("unit-alias", default: false)
 let is-stored-function(item) = type(item) == dictionary and item.at("function", default: false)
 let is-symbolic-result(item) = type(item) == dictionary and item.at("symbolic", default: false)
@@ -5409,7 +5412,7 @@ let normalize-scope(scope) = {
   let normalized = (:)
   for (name, item) in scope {
     if type(item) == dictionary and (
-      (item.at("unloaded", default: false) == true and "si-value" not in item)
+      is-unloaded-marker(item)
       or item.at("unit-alias", default: false)
       or item.at("initial-state-marker", default: false)
       or item.at("function", default: false)
