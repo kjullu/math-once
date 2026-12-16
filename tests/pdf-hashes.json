@@ -32,6 +32,7 @@
     "tests/focused-reset.typ": "b2716ffa44724cda2df85a589bb494cebc6cbd56bb9107f6a326c110c17c7e05",
     "tests/function-errors.typ": "9a31588a2d3454b52a694fd4770713648f8a6591d961982ec88c4f11dcbf16b9",
     "tests/functions.typ": "ef96dd8a13691b4a25010f4df5e544567940b6463225307d354365a16bb6aa9b",
+    "tests/get.typ": "353d8665109110585cb57c37eaf05e56ebc6df5ac1ae0c681c2328ffc7915308",
     "tests/greek-variables.typ": "2992b5fd976d1c2bdc74e2d53048aa76543902f4fca32ea509f5bc56bf12a3f9",
     "tests/ignored-malformed-units.typ": "12ca2baf075ea417cb9b6834e9a1cb58b2c7512e912b39891e94910003185aec",
     "tests/kept-constants.typ": "4fc011c70cb99e5b9de3a7a81bbb9dfd3c714a573abe8082cd0484dd108315ca",

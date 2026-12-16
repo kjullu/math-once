@@ -1,0 +1,23 @@
+#import "../math-once.typ": calculation-builder, calculate, get, unload
+#set page(width: 290pt, height: auto, margin: 14pt)
+#let eq = calculation-builder(digits: auto)
+#unload($D$)
+#eq($D := vec(5, 2, 0)$)
+#eq($x := 42$)
+#eq($ R_1 := get(D, x) + get(D, y)^2 $)
+#eq($ R_2 := get(D, 3) $)
+#eq($ X := mat(1, 2; 3, 4) $)
+#eq($ Y := get(X, 2, 1) $)
+#eq($ arrow(v) := vec(1.25 "m", 2 "m") $)
+#eq($ Q := 2 get(arrow(v), 1) $)
+#context {
+  let state = eq()
+  assert(state.R_1.exact == 9)
+  assert(state.R_2.exact == 0)
+  assert(state.Y.exact == 3)
+  assert(state.Q.exact == 2.5 and state.Q.unit == "m" and state.Q.digits == 2)
+}
+#assert(calculate($get(vec(3, 4), y)$).exact == 4)
+#assert(calculate(`get(vec(1, 2, 3, 4), 4)`).exact == 4)
+#assert(calculate(`get(vec(get(vec(1, 2), y), 3), x)`).exact == 2)
+#assert(calculate(`get(vec(1.25 m, 2 m), 1) to cm`).exact == 125)
