@@ -108,6 +108,19 @@ Whole-number formula constants that multiply or divide are exact too, so the `1`
 // 1.2 + 3.456 = 4.7
 ```
 
+### `auto-digits`
+
+`auto`, `"decimal"` or `"significant"` — optional, named — default: `auto`
+
+How `digits: auto` counts input precision. `auto` and `"significant"` use the fewest significant figures among the inputs; `"decimal"` uses the fewest decimal places, as described under [`digits`](#digits). With `auto` or `"decimal"`, leaving out `digits` means 4 decimal places; with `"significant"`, it means `digits: auto`. See [calculation-builder auto-digits](calculation-builder.md#auto-digits) for the full rules.
+
+```typ
+#calculate(`1.5 mol * 20.8 J/(mol*K) * 300 K to kJ`, digits: auto).display
+// … = 9.4 kJ
+#calculate(`1.5 mol * 20.8 J/(mol*K) * 300 K to kJ`, digits: auto, auto-digits: "decimal").display
+// … = 9 kJ
+```
+
 ### `scope`
 
 `dictionary` — optional, named — default: `(:)`

@@ -282,7 +282,7 @@ trailing zeros: `digits: 8` shows $1.28000000 dot 10^(-6)$.
 
 `auto`, `"decimal"` or `"significant"`, optional, named, default: `auto`.
 
-Choose how `digits: auto` determines precision. `auto` and `"significant"` use the fewest input significant figures, including after unit conversion, so `1.5 mol * 20.8 J/(mol*K) * 300 K to kJ` with `digits: auto` shows `9.4 kJ`. `"decimal"` uses the fewest input decimal places instead, counted in the output unit, which gives `9 kJ` for the same calculation. With `auto` or `"decimal"`, an unset `digits` means 4 decimal places; with `"significant"`, it means `digits: auto`. A fixed integer `digits` still means decimal places in either mode. Calculations always reuse exact stored values.
+Choose how `digits: auto` determines precision. `auto` and `"significant"` use the fewest input significant figures, including after unit conversion, so `1.5 mol * 20.8 J/(mol*K) * 300 K to kJ` with `digits: auto` shows `9.4 kJ`. `"decimal"` uses the fewest input decimal places instead and applies them in the output unit, which gives `9 kJ` for the same calculation. With `auto` or `"decimal"`, an unset `digits` means 4 decimal places; with `"significant"`, it means `digits: auto`. A fixed integer `digits` still means decimal places in either mode. Calculations always reuse exact stored values.
 
 ```typ
 #let eq = calculation-builder(digits: auto)

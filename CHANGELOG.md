@@ -4,6 +4,7 @@
 
 - **Breaking**: `digits: auto` now counts significant figures by default instead of decimal places. Before, `1.5 mol * 20.8 J/(mol*K) * 300 K to kJ` with `digits: auto` rounded to the fewest decimal places (0, from `300 K`) in the output unit and showed `9 kJ`; it now keeps the 2 significant figures of `1.5 mol` and shows `9.4 kJ`. The new default is `auto-digits: auto`. Leaving out `digits` still means 4 decimal places, so calculations without `digits: auto` are unchanged, and an explicit `auto-digits: "significant"` still makes `digits: auto` the default. To keep counting decimal places, add `auto-digits: "decimal"` to `calculation-builder` or `calculate`. An invalid `auto-digits` now reports "auto-digits must be auto, decimal or significant".
 - Added a regression fixture for the default significant-figure counting.
+- Documented `auto-digits` on the `calculate` reference page.
 
 ## 0.52.1
 
