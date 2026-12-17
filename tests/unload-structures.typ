@@ -1,4 +1,4 @@
-#import "../math-once.typ": calculation-builder, unload
+#import "../math-once.typ": calculation-builder, unload, rename-unit, restore-units
 
 #let eq = calculation-builder(digits: 2)
 
@@ -20,4 +20,30 @@
   assert(state.arrow_DG.values == (1.5, -1.5, 0.0))
   assert(state.N.matrix)
   assert(state.X.values == ((2.0, 4.0), (6.0, 8.0)))
+}
+
+// Releasing the same unit names again must preserve their assigned values.
+#unload($D$, $N$)
+#context {
+  assert(eq().D.values == (5, 2, 0))
+  assert(eq().N.values == ((1, 2), (3, 4)))
+}
+
+// Moving an alias again must leave the original variable intact.
+#rename-unit("m", "vme")
+#eq($m := D$, hidden: true)
+#rename-unit("vme", "vmet")
+#context assert(eq().m.values == (5, 2, 0))
+
+// Unit state belongs to the source name, not to copies of its value.
+#eq($Q := D$, hidden: true)
+#eq($X := N$, hidden: true)
+#eq($Y := m$, hidden: true)
+#restore-units()
+#context {
+  let state = eq()
+  assert("D" not in state and "N" not in state)
+  assert(state.Q.values == (5, 2, 0))
+  assert(state.X.values == ((1, 2), (3, 4)))
+  assert(state.Y.values == (5, 2, 0) and "renamed-unit" not in state.Y)
 }

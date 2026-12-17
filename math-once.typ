@@ -4631,7 +4631,12 @@ let evaluate-structure(calculate-fn, tokens, digits, scope, aliases, unloaded, s
 
   if tokens.len() == 1 {
     let stored = scope.at(tokens.first(), default: none)
-    if (type(stored) == dictionary and (stored.at("vector", default: false) or stored.at("matrix", default: false))) { return stored }
+    if is-structure-result(stored) {
+      // Unit reservations belong to the name, not the value being copied.
+      if "unloaded" in stored { let _ = stored.remove("unloaded") }
+      if "renamed-unit" in stored { let _ = stored.remove("renamed-unit") }
+      return stored
+    }
   }
 
   let operator-index = top-level-structure-operator(tokens)
@@ -6297,6 +6302,7 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
     let resolved = resolve-get(calculate, expression-tokens, digits, scope, aliases, unloaded, strict-units)
     if type(resolved) == dictionary { return calculation-fail(resolved.error, soft: soft) }
     (expression-tokens, scope) = resolved
+    scope = numeric-scope(scope)
   }
   let result = parse(
     add-implicit-multiplication(expression-tokens),
@@ -7404,6 +7410,9 @@ let reset-unit-aliases(..names, key: "math-once-calculation") = {
   }
 }
 
+// Both unload and rename-unit can revisit a name that now holds a value.
+let unit-name-value(item) = type(item) == dictionary and ("si-value" in item or is-structure-result(item))
+
 /// Temporarily make unit names available as builder variable names.
 let unload(..names, key: "math-once-calculation") = {
   let key-error = _key-option-error(key)
@@ -7420,7 +7429,7 @@ let unload(..names, key: "math-once-calculation") = {
           old.insert(name, (unloaded: true))
         } else if resolve-unit(name) == none {
           continue
-        } else if name in old and type(old.at(name)) == dictionary and "si-value" in old.at(name) {
+        } else if unit-name-value(old.at(name, default: none)) {
           let value = old.at(name)
           value.insert("unloaded", true)
           old.insert(name, value)
@@ -7462,7 +7471,7 @@ let rename-unit(from, to, key: "math-once-calculation") = {
     let (aliases, original, error) = rename-info(old)
     if error != none { return old }
     if from in aliases { let _ = old.remove(from) }
-    if original in old and type(old.at(original)) == dictionary and "si-value" in old.at(original) {
+    if unit-name-value(old.at(original, default: none)) {
       let value = old.at(original)
       value.insert("unloaded", true)
       value.insert("renamed-unit", true)

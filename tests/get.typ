@@ -12,6 +12,8 @@
 #eq($ Q := 2 get(arrow(v), 1) $)
 #context {
   let state = eq()
+  assert(calculate($get(v, x)$, scope: (v: state.arrow_v), unit: "cm").exact == 125)
+  assert(calculate($get(D, x) + get(X, 2, 1) + x$, scope: state).exact == 50)
   assert(state.R_1.exact == 9)
   assert(state.R_2.exact == 0)
   assert(state.Y.exact == 3)
