@@ -1,5 +1,14 @@
 # Changelog
 
+## Vector and matrix lookup demo (based on 0.52.0)
+
+- Added `get(D, x)`, `get(D, y)`, `get(D, z)` and `get(D, 1)` for vector components, and `get(M, 2, 1)` for matrix cells (row first). Indices start at 1. Lookups preserve units and precision. Import `get` for Typst math syntax if using selective imports.
+- Fixed vectors and matrices stored under an unloaded unit name being reported as not set. After `#unload($D$)` and `D := vec(5, 2, 0)`, using `D` (for example in `D - G`) failed with "`D` is not set", because only scalar values were told apart from the bare unload marker. Scalars were not affected.
+- Repeating `unload` or moving a unit alias again with `rename-unit` now preserves vectors and matrices stored under the original unit name.
+- Fixed `get()` in `calculate` when `scope` contains stored vectors or matrices.
+- Fixed `restore-units()` deleting ordinary variables that held copies of vectors or matrices from unloaded names.
+- Added the `tests/unload-structures.typ` regression fixture.
+
 ## 0.52.0
 
 - Added `approx:` to `calculate`, `calculation-builder`, and each runner call. `false` (the default) keeps `=` in front of the result, `true` shows `≈`, and `auto` shows `≈` only when the shown result was rounded, so `10/3` with `digits: 2` shows `≈ 3.33` while `2 ⋅ 1.25` still shows `= 2.5`. Substitution steps keep `=`, symbolic results always use `=`, and vectors, matrices, and `±` results use `≈` when any shown number was rounded. When a stored value is shown on its own, such as `x_1` after `x_1 := 1/3`, the substitution step is the result and takes the sign. Values other than `true`, `false`, or `auto` fail with "approx must be true, false, or auto".
