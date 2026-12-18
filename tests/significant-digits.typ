@@ -39,7 +39,7 @@
   assert(r.legacy.value == 4.7)
   assert(calc.abs(r.acceleration.exact - 250000) < 1e-8)
 }
-#let legacy = calculation-builder(key: "legacy", digits: auto, strict: true)
+#let legacy = calculation-builder(key: "legacy", digits: auto, auto-digits: "decimal", strict: true)
 #legacy(`torque := 4 cm * 8 N to N*m`)
 #legacy(`switched := 4 cm * 8 N to N*m`, auto-digits: "significant")
 #context {

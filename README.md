@@ -5,7 +5,7 @@ Write a calculation once, show the equation, and reuse its exact result.
 stateful equation variables, and symbolic calculations through
 [typCAS](https://github.com/sihooleebd/typCAS).
 
-Use `calculation-builder(digits: auto, auto-digits: "significant")` to make automatic rounding follow significant figures instead of decimal places. See [rounding options](doc/calculation-builder.md#auto-digits).
+Results show 4 decimal places by default. With `calculation-builder(digits: auto)`, results keep as many significant figures as the least precise input; add `auto-digits: "decimal"` to count decimal places instead. See [rounding options](doc/calculation-builder.md#auto-digits).
 
 Unknown quoted unit names also work as opaque custom units. They support
 ordinary arithmetic with matching custom units, without physical conversion.
@@ -81,7 +81,7 @@ Copy [`math-once.typ`](math-once.typ) into your project and import its functions
 When installed as a local Typst package, use:
 
 ```typ
-#import "@local/math-once:0.52.1": *
+#import "@local/math-once:0.53.0": *
 ```
 
 > `*` imports all exported names. You can instead list only the [functions](doc/README.md#functions) you need, for example `#import "math-once.typ": calculation-builder`.
