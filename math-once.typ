@@ -1,4 +1,4 @@
-// math-once v0.53.0
+// Percent unit (0.53.0)
 // Reusable calculations with a unit-aware evaluator.
 
 #import "@preview/typcas:0.2.3": cas
@@ -544,6 +544,10 @@ for name in ("turn", "tr", "pla", "rev", "revolution", "cyc", "cycle") {
   units.insert(name, (scale: 2 * calc.pi, dims: dim()))
 }
 units.insert("rpm", (scale: 2 * calc.pi / 60, dims: dim(time: -1)))
+// Dimensionless ratios: 25 % = 0.25 and 5 ‰ = 0.005.
+units.insert("%", (scale: 0.01, dims: dim()))
+units.insert("‰", (scale: 0.001, dims: dim()))
+let ratio-units = ("%", "‰")
 // Not representable as linear or affine units: dBW, dBm
 
 
@@ -3233,7 +3237,8 @@ let letters-pattern = regex("^[\\p{L}]+$")
 let number-pattern = regex("^(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
 let leading-zeros-pattern = regex("^0+")
 let leading-letter-pattern = regex("^\\p{L}")
-let name-pattern = regex("^[\\p{L}°℃℉ℏ₂☉][\\p{L}0-9°℃℉ℏ₂☉]*(?:_[\\p{L}0-9°℃℉ℏ₂☉]+)*$")
+// `%` and `‰` are single-symbol unit names.
+let name-pattern = regex("^(?:[%‰]|[\\p{L}°℃℉ℏ₂☉][\\p{L}0-9°℃℉ℏ₂☉]*(?:_[\\p{L}0-9°℃℉ℏ₂☉]+)*)$")
 let exponent-marker-pattern = regex("[eE]")
 let function-definition-pattern = regex("^\\s*([A-Za-z]+(?:_[A-Za-z0-9]+)*)\\s*\\(([^()]*)\\)\\s*:=\\s*(.+)$")
 let integer-pattern = regex("^[0-9]+$")
@@ -5140,7 +5145,11 @@ let symbolic-name-argument(tokens, operation) = {
   if tokens.len() != 1 or not is-name(symbolic-token-name(tokens.first())) {
     return calculation-failure(operation + ": the variable must be a single name")
   }
-  symbolic-token-name(tokens.first())
+  let name = symbolic-token-name(tokens.first())
+  if name in ratio-units {
+    return calculation-failure("`" + name + "` is a unit; CAS expressions must be dimensionless")
+  }
+  name
 }
 
 let symbolic-expression(tokens, scope) = {
@@ -5149,6 +5158,12 @@ let symbolic-expression(tokens, scope) = {
   }
 
   let names = tokens.map(symbolic-token-name)
+  // typCAS would read `%` as a variable or operator, so reject it here.
+  for name in names {
+    if name in ratio-units {
+      return calculation-failure("`" + name + "` is a unit; CAS expressions must be dimensionless")
+    }
+  }
   let expression = cas.parse(symbolic-source(tokens))
   for (name, item) in scope {
     if name not in names { continue }
@@ -5466,6 +5481,20 @@ let normalize-scope(scope) = {
   normalized
 }
 
+// `%` and `‰` are only a display choice for plain ratios. Next to a physical
+// unit or another named unit they act as a number, so `12 % * 200 J` stays J.
+let drop-ratio-preference(left, right) = {
+  let yields(own, other) = (own.preferred in ratio-units
+    and (not is-dimensionless(other)
+      or (other.preferred != none and other.preferred not in ratio-units)))
+  let drop-left = yields(left, right)
+  let drop-right = yields(right, left)
+  (
+    if drop-left { (..left, preferred: none) } else { left },
+    if drop-right { (..right, preferred: none) } else { right },
+  )
+}
+
 let apply-op(op, left, right, soft: false) = {
   if op == "+" or op == "-" {
     if left.dims != right.dims or left.opaque != right.opaque {
@@ -5506,7 +5535,10 @@ let apply-op(op, left, right, soft: false) = {
       if op == "+" { left.si-value + right.si-value } else { left.si-value - right.si-value },
       dims: left.dims,
       opaque: left.opaque,
-      preferred: if left.preferred != none { left.preferred } else { right.preferred },
+      preferred: {
+        let (left, right) = drop-ratio-preference(left, right)
+        if left.preferred != none { left.preferred } else { right.preferred }
+      },
       affine-kind: result-kind,
     )
   }
@@ -5530,6 +5562,7 @@ let apply-op(op, left, right, soft: false) = {
     if left.affine != none or right.affine != none {
       return calculation-fail("affine units must be multiplied by a plain number", soft: soft)
     }
+    let (left, right) = drop-ratio-preference(left, right)
     return quantity(
       left.si-value * right.si-value,
       dims: dims-add(left.dims, right.dims),
@@ -5565,6 +5598,7 @@ let apply-op(op, left, right, soft: false) = {
     if right.si-value == 0 {
       return calculation-fail("cannot divide by zero", soft: soft)
     }
+    let (left, right) = drop-ratio-preference(left, right)
     return quantity(
       left.si-value / right.si-value,
       dims: dims-add(left.dims, right.dims, factor: -1),
@@ -5718,7 +5752,8 @@ let apply-function(name, argument, soft: false) = {
       else { calc.atan(argument.si-value) }
     return quantity(angle.rad(), preferred: "degree")
   }
-  let angle = if argument.preferred == none {
+  // A percentage is still a plain number, so it is read in degrees too.
+  let angle = if argument.preferred == none or argument.preferred in ratio-units {
     argument.si-value * calc.pi / 180
   } else {
     argument.si-value

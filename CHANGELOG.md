@@ -1,5 +1,10 @@
 # Changelog
 
+## Percent unit demo (based on 0.53.0)
+
+- `%` and `‰` are now real dimensionless units (0.01 and 0.001). `unit: $%$` shows a ratio as a percentage, so `abs(a - b) / b` with `unit: $%$` shows `3.4 %` without `* 100` or `text-unit("%")`. Inputs such as `12 % * 200 "J"` give `24 J`: next to another unit, `%` acts as a plain number. In Typst math, `"%"` works as a quoted unit too. CAS functions such as `simplify` and `diff` reject `%` and `‰` with an error instead of reading them as variables. `sin`, `cos` and `tan` read a percentage as a plain number (in degrees), and adding a percentage to another unit, such as `50 % + 1 rad`, keeps that unit. Code that already multiplies by 100 and uses `unit: $#text-unit("%")$` keeps working.
+- Added a regression fixture for percent and per-mille units.
+
 ## 0.53.0
 
 - **Breaking**: `digits: auto` now counts significant figures by default instead of decimal places. Before, `1.5 mol * 20.8 J/(mol*K) * 300 K to kJ` with `digits: auto` rounded to the fewest decimal places (0, from `300 K`) in the output unit and showed `9 kJ`; it now keeps the 2 significant figures of `1.5 mol` and shows `9.4 kJ`. The new default is `auto-digits: auto`. Leaving out `digits` still means 4 decimal places, so calculations without `digits: auto` are unchanged, and an explicit `auto-digits: "significant"` still makes `digits: auto` the default. To keep counting decimal places, add `auto-digits: "decimal"` to `calculation-builder` or `calculate`. An invalid `auto-digits` now reports "auto-digits must be auto, decimal or significant".

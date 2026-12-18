@@ -158,11 +158,20 @@ Prefixes are resolved generically for supported SI units. Micro accepts `µ`,
 | Time | `s`/`sec`, `min`, `h`/`hr`, `day`, `week` |
 | Volume | `L`/`l` and derived `m^3` |
 | Angles | `rad`, `sr`, `deg`, `degree`, `°` |
+| Ratios | `%` (0.01), `‰` (0.001) |
 | Mechanical SI | `Hz`, `N`, `Nm`, `Ncm`, `Nmm`, `Pa`, `J`, `W` |
 | Electrical SI | `C`, `V`, `F`, `ohm`/`Ω`, `S`, `Wb`, `T`, `H` |
 | Other derived SI | `lm`, `lx`, `Bq`, `Gy`, `Sv`, `kat` |
 | Energy and pressure | `Wh`, `eV`, `cal`, `bar`, `atm` |
 | Imperial and common | `inch`, `ft`, `yd`, `mi`, `mph`, `kn`, `ton` |
+
+`%` and `‰` are dimensionless units, so `unit: $%$` turns a ratio into a
+percentage without writing `* 100`:
+
+```typ
+#eq($ delta := abs(x - y) / y $, digits: 1, unit: $%$)  // x = 3, y = 2.9 → 3.4 %
+#eq($ M := 12 % * 200 "kg" $)                           // 24 kg
+```
 
 The built-in catalog mirrors 244 of the 246 named unit groups shipped by
 Qalculate 5.10, including their listed aliases. This adds astronomical and
