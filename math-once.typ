@@ -1,4 +1,4 @@
-// math-once v0.52.0
+// math-once v0.52.1
 // Reusable calculations with a unit-aware evaluator.
 
 #import "@preview/typcas:0.2.3": cas
@@ -688,6 +688,33 @@ let dimensions-name(dims) = {
   "incompatible dimensions"
 }
 
+// Join unit factors as `num/den`. A denominator with several factors gets
+// parentheses, so `m^2 kg/(s^2 K mol)` is not read as `m^2 kg/s^2 * K mol`.
+let join-unit-parts(numerator, denominator) = {
+  let top = if numerator.len() == 0 { "1" } else { numerator.join(" ") }
+  if denominator.len() == 0 { return top }
+  let bottom = denominator.join(" ")
+  top + "/" + if denominator.len() > 1 { "(" + bottom + ")" } else { bottom }
+}
+
+// A stored unit needs a space where one factor ends and the next begins.
+let unit-factor-end = regex("[\\p{L}\\p{N}_\")]$")
+let unit-factor-start = regex("^[\\p{L}_\"°]")
+
+// True when writing two unit factors together names their product, as `N` and
+// `m` give `Nm`. False for `m` and `s`, because `ms` is a millisecond.
+let unit-factors-merge(left, right) = {
+  let a = resolve-unit(left)
+  let b = resolve-unit(right)
+  let joined = resolve-unit(left + right)
+  if a == none or b == none or joined == none { return false }
+  if "dims" not in a or "dims" not in b or "dims" not in joined { return false }
+  if "affine" in joined or "affine" in a or "affine" in b { return false }
+  let scale = a.scale * b.scale
+  let dims = dims-add(a.dims, b.dims)
+  joined.dims == dims and calc.abs(joined.scale - scale) <= calc.abs(scale) * 1e-12
+}
+
 let canonical-unit(dims) = {
   let known = (
     (dim(length: 1), "m"),
@@ -744,8 +771,7 @@ let canonical-unit(dims) = {
       if exponent > 0 { numerator.push(part) } else { denominator.push(part) }
     }
   }
-  if numerator.len() == 0 { numerator.push("1") }
-  numerator.join(" ") + if denominator.len() == 0 { "" } else { "/" + denominator.join(" ") }
+  join-unit-parts(numerator, denominator)
 }
 
 let ambiguous-unit(dims) = {
@@ -800,10 +826,11 @@ let canonical-opaque-unit(opaque, dims: zero-dim) = {
   if dims != zero-dim {
     let physical = canonical-unit(dims).split("/")
     if physical.first() != "1" { numerator += physical.first().split(" ") }
-    if physical.len() > 1 { denominator += physical.at(1).split(" ") }
+    if physical.len() > 1 {
+      denominator += physical.at(1).trim("(", at: start).trim(")", at: end).split(" ")
+    }
   }
-  if numerator.len() == 0 { numerator.push("1") }
-  numerator.join(" ") + if denominator.len() == 0 { "" } else { "/" + denominator.join(" ") }
+  join-unit-parts(numerator, denominator)
 }
 
 let engineering-length-units = (
@@ -6239,9 +6266,36 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
       }
     }
     // Keep quotes on custom labels so a stored preferred unit can be parsed again.
-    output-unit = target-tokens.map(token => if (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2) and resolve-unit(quoted-unit-name(token)) != none {
+    // Keep a space between adjacent factors, so `1/(m s)` is not stored as `1/(ms)`.
+    let stored-tokens = target-tokens.map(token => if (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2) and resolve-unit(quoted-unit-name(token)) != none {
       quoted-unit-name(token)
-    } else { token }).join("")
+    } else { token })
+    output-unit = ""
+    let merged-previous = false
+    for (index, token) in stored-tokens.enumerate() {
+      let previous = if index > 0 { stored-tokens.at(index - 1) } else { none }
+      if previous != none and previous.ends-with(unit-factor-end) and token.starts-with(unit-factor-start) {
+        // Write `N m` as `Nm` only when that cannot change what is parsed back:
+        // no division or power next to the pair, no renamed units, and the
+        // joined name is the same product.
+        let before = if index > 1 { stored-tokens.at(index - 2) } else { none }
+        let after = stored-tokens.at(index + 1, default: none)
+        let merge = (
+          not merged-previous
+            and before not in ("/", "^")
+            and after != "^"
+            and previous not in aliases
+            and token not in aliases
+            and (previous + token) not in aliases
+            and unit-factors-merge(previous, token)
+        )
+        if not merge { output-unit += " " }
+        merged-previous = merge
+      } else {
+        merged-previous = false
+      }
+      output-unit += token
+    }
     output-scale = if target.affine == none { target.si-value } else { target.affine.scale }
     output-offset = if target.affine == none or result.affine-kind == "difference" { 0.0 } else { target.affine.offset }
   } else if output-unit == none and result.opaque.len() > 0 {
@@ -6448,7 +6502,17 @@ let calculation-builder(
     if type(unit) == content and unit.func() == math.equation {
       candidates += normalize-math-unit-tokens(candidates)
     }
-    candidates
+    // A stored unit may write two factors together (`N m` as `Nm`), so a
+    // rename of the joined name must be in scope for that check too.
+    let joined = ()
+    for index in range(1, candidates.len()) {
+      let left = candidates.at(index - 1)
+      let right = candidates.at(index)
+      if left.ends-with(unit-factor-end) and right.starts-with(unit-factor-start) {
+        joined.push(left + right)
+      }
+    }
+    candidates + joined
   }
 
   // State names that unit tokens can select in referenced-scope. When none
