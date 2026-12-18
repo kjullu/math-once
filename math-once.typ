@@ -1,4 +1,4 @@
-// Significant digits by default (0.52.1)
+// math-once v0.53.0
 // Reusable calculations with a unit-aware evaluator.
 
 #import "@preview/typcas:0.2.3": cas
