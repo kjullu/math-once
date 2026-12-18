@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.52.1
+
+- Automatic SI units now put a denominator with several factors in parentheses. A molar heat capacity such as `R := 8.314 J/("mol" dot K)` used to show its SI form as `m^2 kg/s^2 K mol`, which reads as `K mol` in the numerator. It now shows `m^2 kg/(s^2 K mol)`, and conversion error messages use the same form.
+- A requested `unit:` keeps a space between factors when writing them together would name a different unit. Before, `unit: "1/(m s)"` was stored as `1/(ms)`, so reusing the value read it as reciprocal milliseconds and was off by a factor of 1000, and `m^3/(kg s^2)` failed on the unknown unit `kgs`. Factors whose joined name means the same product, such as `N m` as `Nm`, are still written together, except next to a power (`kN m^2`), after a division (`/W h`), or when one of the names is a renamed unit.
+- Added a regression fixture for compound SI denominators and for reusing an automatic unit as `unit:`.
+
 ## 0.52.0
 
 - Added `approx:` to `calculate`, `calculation-builder`, and each runner call. `false` (the default) keeps `=` in front of the result, `true` shows `≈`, and `auto` shows `≈` only when the shown result was rounded, so `10/3` with `digits: 2` shows `≈ 3.33` while `2 ⋅ 1.25` still shows `= 2.5`. Substitution steps keep `=`, symbolic results always use `=`, and vectors, matrices, and `±` results use `≈` when any shown number was rounded. When a stored value is shown on its own, such as `x_1` after `x_1 := 1/3`, the substitution step is the result and takes the sign. Values other than `true`, `false`, or `auto` fail with "approx must be true, false, or auto".
