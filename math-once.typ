@@ -1,7 +1,5 @@
-// math-once v0.53.0
+// Native unit-aware solve (0.53.0)
 // Reusable calculations with a unit-aware evaluator.
-
-#import "@preview/typcas:0.2.3": cas
 
 // Convert a dictionary or an array of (name, value) pairs to a dictionary.
 // Returns none for anything else.
@@ -3658,14 +3656,14 @@ let multiplication-atom(token) = (
 let can-end(token) = token == ")" or multiplication-atom(token)
 let can-start(token) = token == "(" or multiplication-atom(token)
 
-let add-implicit-multiplication(tokens) = {
+let add-implicit-multiplication(tokens, functions: source-functions) = {
   let result = ()
   let previous = none
   let previous-can-end = false
   for token in tokens {
     let atom = multiplication-atom(token)
     if (previous-can-end and (atom or token == "(")
-      and not (token == "(" and previous in source-functions)) {
+      and not (token == "(" and previous in functions)) {
       result.push("*")
     }
     result.push(token)
@@ -4758,6 +4756,14 @@ let paired-sign-branches(tokens) = (
 )
 
 let calculate-expanded(calculate-fn, tokens, digits, scope, unit, size, block, unloaded, aliases, strict-units: false, render: true) = {
+  // A set stored as t must not silently become the tonne unit when
+  // numeric-scope filters out symbolic values. Quoted units still work.
+  for (name, item) in scope {
+    if (type(item) == dictionary and item.at("operation", default: none) == "solve"
+      and item.at("symbolic", default: false) and name in tokens) {
+      return calculation-failure("`" + name + "` is not a single numeric solution")
+    }
+  }
   let result = evaluate-structure(
     calculate-fn,
     tokens,
@@ -5144,6 +5150,7 @@ let symbolic-name-argument(tokens, operation) = {
 }
 
 let symbolic-expression(tokens, scope) = {
+  import "@preview/typcas:0.2.3": cas
   if tokens.len() == 0 {
     return calculation-failure("CAS arguments must not be empty")
   }
@@ -5187,14 +5194,13 @@ let symbolic-expression(tokens, scope) = {
 }
 
 let symbolic-result(call, scope) = {
+  import "@preview/typcas:0.2.3": cas
   let operation = call.operation
   let arguments = call.arguments
   let expected = if operation in ("simplify",) {
     "one expression"
   } else if operation in ("diff", "integrate") {
     "an expression and a variable"
-  } else if operation == "solve" {
-    "an expression and a variable, or a left side, right side, and variable"
   } else if operation == "factor" {
     "an expression and optionally a variable"
   } else if operation == "limit" {
@@ -5204,7 +5210,6 @@ let symbolic-result(call, scope) = {
   }
   let valid-arity = if operation == "simplify" { arguments.len() == 1 }
     else if operation in ("diff", "integrate") { arguments.len() == 2 }
-    else if operation == "solve" { arguments.len() in (2, 3) }
     else if operation == "factor" { arguments.len() in (1, 2) }
     else if operation == "limit" { arguments.len() == 3 }
     else { arguments.len() == 4 }
@@ -5221,17 +5226,6 @@ let symbolic-result(call, scope) = {
     let variable = symbolic-name-argument(arguments.at(1), operation)
     if (type(variable) == dictionary and "error" in variable) { return variable }
     if operation == "diff" { cas.diff(input, variable) } else { cas.integrate(input, variable) }
-  } else if operation == "solve" {
-    let variable-tokens = arguments.last()
-    let variable = symbolic-name-argument(variable-tokens, operation)
-    if (type(variable) == dictionary and "error" in variable) { return variable }
-    let right = if arguments.len() == 3 {
-      symbolic-expression(arguments.at(1), scope)
-    } else {
-      0
-    }
-    if (type(right) == dictionary and "error" in right) { return right }
-    cas.solve(input, rhs: right, var: variable)
   } else if operation == "factor" {
     let variable = if arguments.len() == 2 {
       symbolic-name-argument(arguments.at(1), operation)
@@ -5261,16 +5255,15 @@ let symbolic-result(call, scope) = {
   if not cas.ok(result) {
     return calculation-failure("CAS " + operation + " failed: " + cas.error-message(result))
   }
-  let roots = cas.roots-of(result)
   let expression = cas.expr-of(result)
-  if operation != "solve" and expression == none {
+  if expression == none {
     return calculation-failure("CAS " + operation + " returned no expression")
   }
   (
     symbolic: true,
-    symbolic-kind: if operation == "solve" { "roots" } else { "expression" },
+    symbolic-kind: "expression",
     expression: expression,
-    roots: roots,
+    roots: (),
     operation: operation,
     source: symbolic-source(call.tokens),
     restrictions: result.at("restrictions", default: ()),
@@ -5279,16 +5272,8 @@ let symbolic-result(call, scope) = {
 }
 
 let render-symbolic-result(result) = {
-  if result.symbolic-kind == "expression" {
-    return cas.display(result.expression)
-  }
-  if result.roots.len() == 0 { return math.emptyset }
-  let body = []
-  for (index, root) in result.roots.enumerate() {
-    if index > 0 { body += math.comma + h(0.25em) }
-    body += cas.display(root)
-  }
-  body
+  import "@preview/typcas:0.2.3": cas
+  cas.display(result.expression)
 }
 
 let state-initial-values(scope) = {
@@ -6416,6 +6401,537 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
   )
 }
 
+// Native real solver. Fold known subtrees once, retaining the unknown wherever
+// it occurs. Arithmetic on the remaining tree uses the same quantities as parse.
+let solve-op(op, a, b) = {
+  if is-calculation-failure(a) { return a }
+  if is-calculation-failure(b) { return b }
+  let result = if op == "sqrt" { apply-root(quantity(2), a, soft: true) }
+    else if op == "root" { apply-root(a, b, soft: true) }
+    else if op == "log" { apply-logarithm(op, a, b, soft: true) }
+    else if op == "abs" { apply-absolute(a) }
+    else if op == "exp" { apply-op("^", quantity(calc.e), a, soft: true) }
+    else if b == none { apply-function(op, a, soft: true) }
+    else { apply-op(op, a, b, soft: true) }
+  if not is-calculation-failure(result) and not is-finite-number(result.si-value) {
+    return calculation-failure(overflow-message)
+  }
+  result
+}
+
+let solve-node(op, a, b: none) = {
+  if is-calculation-failure(a) { return a }
+  if is-calculation-failure(b) { return b }
+  if "op" not in a and (b == none or "op" not in b) { return solve-op(op, a, b) }
+  (op: op, a: a, b: b)
+}
+
+let solve-tree(tokens, variable, scope, aliases, unloaded, strict-units, parameters) = {
+  let expanded = expand-function-calls(tokens, scope)
+  if is-calculation-failure(expanded) { return expanded }
+  let atoms = numeric-scope(scope)
+  let read(tokens) = {
+    let tokens = unwrap-tokens(tokens)
+    if tokens.len() == 0 { return calculation-failure("expected an expression") }
+    let first = tokens.first()
+    let index = top-level-structure-operator(tokens)
+    if first in ("+", "-") and (index == none or tokens.at(index) == "^") {
+      let child = read(tokens.slice(1))
+      return if first == "-" { solve-node("*", quantity(-1.0), b: child) } else { child }
+    }
+    if index != none {
+      return solve-node(tokens.at(index), read(tokens.slice(0, index)), b: read(tokens.slice(index + 1)))
+    }
+    if tokens.len() == 1 {
+      if first == variable or (is-quoted-unit(first) and quoted-unit-name(first) == variable
+        and resolve-unit(variable) == none) { return (op: "unknown") }
+      if first in parameters { return (op: "parameter", name: first) }
+      if first in scope and is-symbolic-result(scope.at(first)) {
+        return calculation-failure("expected a single numeric value for `" + first + "`")
+      }
+      let atom = parse(tokens, scope: atoms, aliases: aliases, unloaded: unloaded,
+        strict-units: strict-units, soft: true)
+      if is-calculation-failure(atom) { return atom }
+      if atom.affine != none or atom.affine-kind == "absolute" {
+        return calculation-failure("use kelvin for absolute temperatures in solve")
+      }
+      return atom
+    }
+    if tokens.at(1) != "(" or tokens.last() != ")" or first not in (
+      "abs", "sqrt", "root", "ln", "log", "exp", "sin", "cos", "tan",
+      "asin", "acos", "atan", "arcsin", "arccos", "arctan",
+    ) { return calculation-failure("unsupported expression in solve") }
+    if parameters.len() > 0 { return calculation-failure("set parameter values before solving functions") }
+    let args = split-top-level(tokens.slice(2, tokens.len() - 1))
+    let two = first in ("log", "root")
+    if args.len() != (if two { 2 } else { 1 }) {
+      return calculation-failure("wrong number of arguments for `" + first + "`")
+    }
+    solve-node(first, read(args.first()), b: if two { read(args.last()) })
+  }
+  let input = expanded.first().map(t => if t == "×" { "*" } else { t })
+  // exp is local to solve. Keep the ordinary scalar grammar unchanged.
+  read(add-implicit-multiplication(input, functions: source-functions + ("exp",)))
+}
+
+let solve-eval(tree, x) = {
+  if tree == none or "op" not in tree { return tree }
+  if tree.op == "unknown" { return x }
+  let a = solve-eval(tree.a, x)
+  let b = solve-eval(tree.b, x)
+  let result = solve-op(tree.op, a, b)
+  // Compare a residual against the terms before cancellation, especially
+  // for quadratics with very different root magnitudes.
+  if tree.op in ("+", "-") and not is-calculation-failure(result) {
+    result.insert("scale", calc.max(a.at("scale", default: calc.abs(a.si-value)), b.at("scale", default: calc.abs(b.si-value))))
+  }
+  result
+}
+
+let solve-negate(q) = solve-op("*", quantity(-1.0), q)
+let solve-zero(q) = "op" not in q and is-dimensionless(q) and q.si-value == 0
+let solve-unsupported = calculation-failure("cannot isolate the unknown, try solve(left, right, variable, lower, upper)")
+
+// Coefficients in ascending order. A missing term (none) has no dimensions,
+// unlike a measured zero. Never add a dimensionless placeholder to a length.
+let poly-combine(a, op, b) = {
+  if is-calculation-failure(a) { return a }
+  if is-calculation-failure(b) { return b }
+  let n = if op == "*" { a.len() + b.len() - 1 } else { calc.max(a.len(), b.len()) }
+  if n > 9 { return solve-unsupported }
+  let out = (none,) * n
+  for (i, c) in a.enumerate() {
+    if c == none { continue }
+    if op != "*" { out.at(i) = c; continue }
+    for (j, d) in b.enumerate() {
+      if d == none { continue }
+      let term = solve-op("*", c, d)
+      if out.at(i + j) != none { term = solve-op("+", out.at(i + j), term) }
+      if is-calculation-failure(term) { return term }
+      out.at(i + j) = term
+    }
+  }
+  if op != "*" {
+    for (i, d) in b.enumerate() {
+      if d == none { continue }
+      let term = if out.at(i) != none { solve-op(op, out.at(i), d) }
+        else if op == "-" { solve-negate(d) } else { d }
+      if is-calculation-failure(term) { return term }
+      out.at(i) = term
+    }
+  }
+  out
+}
+
+// Keep denominators until the final substitution, so a cancelled factor
+// can never turn a pole of the original equation into a solution.
+let solve-fraction(tree) = {
+  let one = (quantity(1.0),)
+  if "op" not in tree { return (num: (if solve-zero(tree) { none } else { tree },), den: one) }
+  if tree.op == "unknown" { return (num: (none, quantity(1.0)), den: one) }
+  if tree.op not in ("+", "-", "*", "/", "^") { return solve-unsupported }
+  let a = solve-fraction(tree.a)
+  if is-calculation-failure(a) { return a }
+  if tree.op == "^" {
+    let exp = tree.b
+    if ("op" in exp or not is-dimensionless(exp) or calc.abs(exp.si-value) > 8
+      or exp.si-value == 0 or exp.si-value != calc.round(exp.si-value)) { return solve-unsupported }
+    let num = one
+    let den = one
+    for _ in range(int(calc.abs(exp.si-value))) {
+      num = poly-combine(num, "*", a.num)
+      den = poly-combine(den, "*", a.den)
+    }
+    return if exp.si-value < 0 { (num: den, den: num) } else { (num: num, den: den) }
+  }
+  let b = solve-fraction(tree.b)
+  if is-calculation-failure(b) { return b }
+  if tree.op == "/" { b = (num: b.den, den: b.num) }
+  let num = if tree.op in ("+", "-") {
+    poly-combine(poly-combine(a.num, "*", b.den), tree.op, poly-combine(b.num, "*", a.den))
+  } else { poly-combine(a.num, "*", b.num) }
+  (num: num, den: poly-combine(a.den, "*", b.den))
+}
+
+let solve-bisect(f, lo, hi, left) = {
+  for _ in range(90) {
+    let mid = lo + (hi - lo) / 2
+    if mid == lo or mid == hi { break }
+    let y = f(mid)
+    if y == none { return none }
+    if y == 0 { return mid }
+    if (y < 0) == (left < 0) { lo = mid } else { hi = mid }
+  }
+  lo + (hi - lo) / 2
+}
+
+// Above degree two, the derivative's roots split the real line into
+// monotone intervals. Test the turning points too, for repeated roots.
+let solve-polynomial(c) = {
+  let n = c.len() - 1
+  let a = c.last()
+  if n == 1 { return (-c.first() / a,) }
+  if n == 2 {
+    let b = c.at(1)
+    let d = b * b - 4 * a * c.first()
+    if not is-finite-number(d) { return calculation-failure(overflow-message) }
+    if d < 0 { return () }
+    if d == 0 { return (-b / (2 * a),) }
+    // Compute the smaller root via the product to avoid cancellation.
+    let q = -0.5 * (b + if b < 0 { -calc.sqrt(d) } else { calc.sqrt(d) })
+    return (q / a, c.first() / q).sorted().rev()
+  }
+  let bound = 1.0 + calc.max(..c.slice(0, n).map(x => calc.abs(x / a)))
+  if not is-finite-number(bound) { return calculation-failure(overflow-message) }
+  let derivative = range(1, n + 1).map(i => i * c.at(i))
+  let critical = solve-polynomial(derivative)
+  if is-calculation-failure(critical) { return critical }
+  let points = (-bound,) + critical.filter(x => -bound < x and x < bound).sorted() + (bound,)
+  let eval-at(x) = c.rev().fold(0.0, (v, k) => v * x + k)
+  let roots = ()
+  let last = none
+  for (i, x) in points.enumerate() {
+    let y = eval-at(x)
+    let scale = c.rev().fold(0.0, (v, k) => v * calc.abs(x) + calc.abs(k))
+    if not is-finite-number(scale) { return calculation-failure(overflow-message) }
+    if calc.abs(y) <= 1e-14 * scale {
+      roots.push(x)
+      y = 0.0
+    } else if last != none and last != 0 and (last < 0) != (y < 0) {
+      roots.push(solve-bisect(eval-at, points.at(i - 1), x, last))
+    }
+    last = y
+  }
+  roots.rev()
+}
+
+let solve-rational(left, right) = {
+  let form = solve-fraction((op: "-", a: left, b: right))
+  if is-calculation-failure(form) { return form }
+  if is-calculation-failure(form.num) { return form.num }
+  if is-calculation-failure(form.den) { return form.den }
+  let terms = form.num
+  let powers = range(terms.len()).filter(i => terms.at(i) != none)
+  let nonzero = powers.filter(i => terms.at(i).si-value != 0)
+  if form.den.all(c => c == none or c.si-value == 0) { return calculation-failure("division by zero in equation") }
+  // From c_i*x^i and c_j*x^j infer [x] = ([c_i]/[c_j])^(1/(j-i)).
+  let x = quantity(1.0)
+  if powers.len() > 1 {
+    let i = powers.first()
+    let j = powers.last()
+    let unit(k) = quantity(1.0, dims: terms.at(k).dims, opaque: terms.at(k).opaque)
+    x = apply-root(quantity(j - i), solve-op("/", unit(i), unit(j)), soft: true)
+    if is-calculation-failure(x) { return x }
+    let term(k) = solve-op("*", unit(k), solve-op("^", x, quantity(k)))
+    for k in powers {
+      if is-calculation-failure(solve-op("-", term(k), term(i))) {
+        return calculation-failure("incompatible dimensions in equation")
+      }
+    }
+  }
+  if nonzero.len() == 0 {
+    if form.den.len() > 1 { return calculation-failure("identity with excluded values, check the original denominators") }
+    return (all-real: true)
+  }
+  let degree = nonzero.last()
+  if degree == 0 { return () }
+  let c = terms.slice(0, degree + 1).map(t => if t == none { 0.0 } else { t.si-value })
+  let roots = solve-polynomial(c)
+  if is-calculation-failure(roots) { return roots }
+  roots.map(v => quantity(v, dims: x.dims, opaque: x.opaque))
+}
+
+// Undo one operation at a time until the unknown is isolated or appears
+// on multiple branches. In the latter case collect the rational polynomial.
+let solve-isolate(left, right) = {
+  if is-calculation-failure(right) { return right }
+  if "op" not in left and "op" in right { return solve-isolate(right, left) }
+  if "op" not in left or "op" in right { return solve-rational(left, right) }
+  let op = left.op
+  if op == "unknown" { return (right,) }
+  let a = left.a
+  let b = left.b
+  let swapped = "op" not in a
+  if not swapped and b != none and "op" in b { return solve-rational(left, right) }
+  let child = if swapped { b } else { a }
+  let k = if swapped { a } else { b }
+  let target = right
+  let plus-minus = false
+  if op in ("+", "-") {
+    target = if solve-zero(right) { if op == "+" { solve-negate(k) } else { k } }
+      else if op == "+" { solve-op("-", right, k) }
+      else if swapped { solve-op("-", k, right) } else { solve-op("+", right, k) }
+  } else if op == "*" {
+    if k.si-value == 0 { return solve-rational(left, right) }
+    target = solve-op("/", right, k)
+  } else if op == "/" {
+    if swapped {
+      if k.si-value == 0 or right.si-value == 0 { return solve-rational(left, right) }
+      target = solve-op("/", k, right)
+    } else {
+      if k.si-value == 0 { return calculation-failure("division by zero in equation") }
+      target = solve-op("*", right, k)
+    }
+  } else if op == "abs" {
+    if right.si-value < 0 { return () }
+    plus-minus = true
+  } else if op == "sqrt" or (op == "root" and swapped) {
+    let index = if op == "sqrt" { quantity(2) } else { k }
+    if not is-dimensionless(index) or index.si-value == 0 or calc.round(index.si-value) != index.si-value {
+      return calculation-failure("root index must be a nonzero integer")
+    }
+    if right.si-value < 0 and calc.rem(index.si-value, 2) == 0 { return () }
+    if right.si-value == 0 and index.si-value < 0 { return () }
+    target = solve-op("^", right, index)
+  } else if op == "^" and not swapped {
+    if not is-dimensionless(k) or k.si-value == 0 { return solve-unsupported }
+    let power = k.si-value
+    if power < 0 and right.si-value == 0 { return () }
+    if power == calc.round(power) {
+      plus-minus = calc.rem(power, 2) == 0
+      if plus-minus and right.si-value < 0 { return () }
+      target = solve-op("root", k, right)
+    } else {
+      if right.si-value < 0 { return () }
+      target = solve-op("^", right, quantity(1 / power))
+    }
+  } else if op == "exp" or op == "^" {
+    let base = if op == "exp" { quantity(calc.e) } else { k }
+    if not is-dimensionless(base) or base.si-value <= 0 or base.si-value == 1 { return solve-unsupported }
+    if right.si-value <= 0 { return () }
+    target = solve-op("log", right, base)
+  } else if op == "ln" or (op == "log" and not swapped) {
+    let base = if op == "ln" { quantity(calc.e) } else { k }
+    if not is-dimensionless(base) or base.si-value <= 0 or base.si-value == 1 {
+      return calculation-failure("invalid log base")
+    }
+    target = solve-op("^", base, right)
+  } else { return solve-unsupported }
+  if is-calculation-failure(target) { return target }
+  if (op == "^" and not swapped and k.si-value == 2 and child.op == "unknown"
+    and is-dimensionless(right) and right.si-value == calc.round(right.si-value)
+    and target.si-value != calc.round(target.si-value)) {
+    target.insert("radicand", right.si-value)
+  }
+  let solutions = solve-isolate(child, target)
+  if not plus-minus or target.si-value == 0 or type(solutions) == dictionary { return solutions }
+  let other = solve-isolate(child, solve-negate(target))
+  if type(other) == dictionary { return other }
+  solutions + other
+}
+
+let solve-residual(left, right, x) = {
+  let a = solve-eval(left, x)
+  let b = solve-eval(right, x)
+  if is-calculation-failure(a) { return a }
+  if is-calculation-failure(b) { return b }
+  let delta = if solve-zero(right) { a } else if solve-zero(left) { solve-negate(b) }
+    else { solve-op("-", a, b) }
+  if is-calculation-failure(delta) { return delta }
+  (value: delta.si-value, scale: calc.max(
+    a.at("scale", default: 0.0), b.at("scale", default: 0.0), calc.abs(a.si-value), calc.abs(b.si-value),
+  ))
+}
+
+// An explicit interval opts into a numerical search. Never infer that
+// the solution set is empty from a finite number of samples.
+let solve-interval(left, right, lower, upper) = {
+  let width = upper.si-value - lower.si-value
+  let at(v) = quantity(v, dims: lower.dims, opaque: lower.opaque, preferred: lower.preferred)
+  let f(v) = {
+    let r = solve-residual(left, right, at(v))
+    if not is-calculation-failure(r) { r.value }
+  }
+  let roots = ()
+  let last = none
+  let prev = none
+  let count = 180
+  for i in range(count + 1) {
+    let v = if i == count { upper.si-value } else { lower.si-value + width * (i / count) }
+    let y = f(v)
+    if y == 0 {
+      if last == 0 { return calculation-failure("consecutive zero samples, cannot isolate individual roots") }
+      roots.push(at(v))
+    } else if y != none and last != none and last != 0 and (last < 0) != (y < 0) {
+      let root = solve-bisect(f, prev, v, last)
+      if root != none { roots.push(at(root)) }
+    }
+    last = y
+    prev = v
+  }
+  roots
+}
+
+// In a bare formula such as F = m*a, single letters are parameters.
+// A measurement (20 N), a quoted unit, or a stored value selects the
+// ordinary unit-aware grammar instead. The solve variable always wins.
+let formula-parameters(tokens, variable, scope, aliases) = {
+  let parameters = (:)
+  for (i, t) in tokens.enumerate() {
+    if t == variable or t in source-functions or t == "exp" { continue }
+    if is-quoted-unit(t) or t in aliases { return (:) }
+    if not is-name(t) { continue }
+    if t in scope and not is-unloaded-marker(scope.at(t)) {
+      if t in built-in-constants { continue }
+      return (:)
+    }
+    if resolve-unit(t) != none and t not in scope and (
+      t.len() > 1 or (i > 0 and is-number(tokens.at(i - 1)))
+    ) { return (:) }
+    parameters.insert(t, 0)
+  }
+  parameters
+}
+
+// Rearrange a formula with one occurrence of the unknown. Retain the
+// nonzero conditions introduced by multiplication and division.
+let solve-formula(left, right, variable, parameters) = {
+  let has-x(t) = {
+    if t == none or "op" not in t or t.op == "parameter" { return false }
+    t.op == "unknown" or has-x(t.a) or has-x(t.b)
+  }
+  let unsupported = calculation-failure("set the other variables first to solve this formula")
+  if has-x(right) { (left, right) = (right, left) }
+  if not has-x(left) or has-x(right) { return unsupported }
+  let conditions = ()
+  let nonzero(t) = {
+    if "op" in t { return (t,) }
+    if t.si-value == 0 { return calculation-failure("cannot divide by zero in formula") }
+    ()
+  }
+  while left.op != "unknown" {
+    let op = left.op
+    if op not in ("+", "-", "*", "/") { return unsupported }
+    let swapped = has-x(left.b)
+    if swapped and has-x(left.a) { return unsupported }
+    let k = if swapped { left.a } else { left.b }
+    left = if swapped { left.b } else { left.a }
+    if op in ("*", "/") {
+      let required = nonzero(k)
+      if is-calculation-failure(required) { return required }
+      conditions += required
+      if op == "/" and swapped {
+        let divisor = nonzero(right)
+        if is-calculation-failure(divisor) { return divisor }
+        conditions += divisor
+      }
+    }
+    right = if op == "+" { solve-node("-", right, b: k) }
+      else if op == "-" and swapped { solve-node("-", k, b: right) }
+      else if op == "-" { solve-node("+", right, b: k) }
+      else if op == "*" { solve-node("/", right, b: k) }
+      else if swapped { solve-node("/", k, b: right) }
+      else { solve-node("*", right, b: k) }
+    if is-calculation-failure(right) { return right }
+  }
+  let draw(t, group: false) = {
+    if "op" not in t { return render-tokens(display-number-tokens(t.si-value)) }
+    if t.op == "parameter" { return render-tokens((t.name,), scope: parameters) }
+    if t.op == "/" { return math.frac(draw(t.a), draw(t.b)) }
+    if t.op == "^" { return native-power(draw(t.a, group: true), draw(t.b)) }
+    if t.op == "*" { return draw(t.a, group: true) + math.dot + draw(t.b, group: true) }
+    if t.op not in ("+", "-") { return none }
+    let lhs = if solve-zero(t.a) and t.op == "-" { [] } else { draw(t.a) }
+    let body = lhs + (if t.op == "+" { math.plus } else { math.minus }) + draw(t.b, group: t.op == "-")
+    if group { math.lr([(#body)]) } else { body }
+  }
+  let formula = draw(right)
+  for c in conditions { formula += math.comma + h(0.5em) + draw(c) + sym.eq.not + [0] }
+  (formula: formula, parameters: parameters, roots: (), bounded: false, all-real: false,
+    symbolic: true, symbolic-kind: "formula", operation: "solve", unknown: variable)
+}
+
+let native-solve(call, scope, aliases, unloaded, strict-units, spec) = {
+  let args = call.arguments
+  if args.len() not in (2, 3, 5) or args.any(arg => arg.len() == 0) {
+    return calculation-failure("expected solve(expression, variable) or solve(left, right, variable[, lower, upper])")
+  }
+  let variable = symbolic-name-argument(args.at(if args.len() == 2 { 1 } else { 2 }), "solve")
+  if is-calculation-failure(variable) { return variable }
+  if variable in source-functions or variable == "exp" { return calculation-failure("invalid solve variable") }
+  let parameters = if args.len() == 5 { (:) } else {
+    let sides = args.slice(0, args.len() - 1).join((",",))
+    formula-parameters(sides, variable, scope, aliases)
+  }
+  let tree(tokens) = solve-tree(tokens, variable, scope, aliases, unloaded, strict-units, parameters)
+  let left = tree(args.first())
+  let right = if args.len() == 2 { quantity(0.0) } else { tree(args.at(1)) }
+  if is-calculation-failure(left) { return left }
+  if is-calculation-failure(right) { return right }
+  if parameters.len() > 0 {
+    if spec.unit != none or spec.size != none { return calculation-failure("set parameter values before converting units") }
+    let result = solve-formula(left, right, variable, parameters)
+    return result + (source: symbolic-source(call.tokens))
+  }
+  let bounded = args.len() == 5
+  let candidates = solve-isolate(left, right)
+  let numerical = bounded and candidates == solve-unsupported
+  if bounded {
+    let lo = tree(args.at(3))
+    let hi = tree(args.at(4))
+    if is-calculation-failure(lo) { return lo }
+    if is-calculation-failure(hi) { return hi }
+    if "op" in lo or "op" in hi { return calculation-failure("solve bounds must be known values") }
+    let width = solve-op("-", hi, lo)
+    if is-calculation-failure(width) { return width }
+    if width.si-value <= 0 { return calculation-failure("solve needs increasing bounds") }
+    if numerical {
+      candidates = solve-interval(left, right, lo, hi)
+    } else if type(candidates) == array {
+      if candidates.any(q => q.dims != lo.dims or q.opaque != lo.opaque) {
+        return calculation-failure("interval units must match the unknown")
+      }
+      candidates = candidates.filter(q => lo.si-value <= q.si-value and q.si-value <= hi.si-value)
+    } else if "all-real" in candidates {
+      return calculation-failure("every value in the interval is a solution")
+    }
+  }
+  if is-calculation-failure(candidates) { return candidates }
+  let all-real = type(candidates) == dictionary
+  let roots = ()
+  for q in (if all-real { () } else { candidates }) {
+    if not is-finite-number(q.si-value) { return calculation-failure(overflow-message) }
+    let residual = solve-residual(left, right, q)
+    if is-calculation-failure(residual) {
+      if residual.error == "cannot divide by zero" or numerical { continue }
+      return residual
+    }
+    if calc.abs(residual.value) > 1e-9 * calc.max(1.0, residual.scale) {
+      if numerical { continue }
+      return calculation-failure("could not verify a candidate root in the original equation")
+    }
+    if roots.any(r => r.si-value == q.si-value) { continue }
+    let value = (si-value: q.si-value, dimensions: q.dims, custom-units: q.opaque, unit: q.preferred)
+    let root = calculate("solution", scope: (solution: value), digits: spec.precision,
+      unit: spec.unit, size: spec.size, aliases: aliases, strict-units: strict-units, soft: true, render: false)
+    if is-calculation-failure(root) { return root }
+    if root.dimensions != q.dims or root.custom-units != q.opaque {
+      return calculation-failure("the requested unit does not match the solution")
+    }
+    if "radicand" in q { root.insert("radicand", q.radicand) }
+    roots.push(root)
+  }
+  if numerical and roots.len() == 0 { return calculation-failure("no verified root found in the interval") }
+  let single = roots.len() == 1
+  let result = if single { roots.first() } else { (:) }
+  result + (
+    symbolic: not single, symbolic-kind: "roots", operation: "solve", unknown: variable,
+    roots: roots, all-real: all-real, bounded: bounded, numerical: numerical, source: symbolic-source(call.tokens),
+  )
+}
+
+let render-solutions(result, aliases, show-unit) = {
+  if "formula" in result { return result.formula }
+  if result.all-real { return sym.RR }
+  if result.roots.len() == 0 { return math.emptyset }
+  let body = result.roots.map(r => render-result(r, aliases: aliases, show-unit: show-unit)).join(math.comma + h(0.25em))
+  if result.roots.len() == 2 and "radicand" in result.roots.first() {
+    let n = result.roots.first().radicand
+    return sym.plus.minus + math.sqrt(render-tokens(display-number-tokens(n))) + sym.approx + body
+  }
+  body
+}
+
 /// Create a stateful equation runner with reusable variables.
 ///
 /// Definitions such as `v := 10 m/s` are stored and automatically made
@@ -6825,19 +7341,37 @@ let calculation-builder(
         builder-error("`" + name + "` is " + reserved-name-kind + " and cannot be used as a variable")
         return
       }
-      if unit != none or size != none {
+      let solving = cas-call.operation == "solve"
+      if not solving and (unit != none or size != none) {
         builder-error("symbolic calculations do not accept unit or size")
         return
       }
 
-      let result = symbolic-result(cas-call, current)
+      let result = if solving {
+        native-solve(cas-call, current, aliases, unloaded, strict-units, spec)
+      } else { symbolic-result(cas-call, current) }
       if type(result) == dictionary and "error" in result {
         builder-error(result.error)
         return
       }
 
-      let written = render-tokens(evaluation-tokens, scope: current, aliases: aliases)
-      let labelled-body = if name != none {
+      let equation-view = solving and (name == none or name == result.unknown) and (show-result or not stores-result)
+      let written = if equation-view {
+        let args = cas-call.arguments
+        let names = current + result.at("parameters", default: (:))
+        names.insert(result.unknown, 0)
+        let draw(tokens) = render-tokens(tokens, scope: names, aliases: aliases)
+        let side = if args.len() == 2 { ("0",) } else { args.at(1) }
+        let body = draw(args.first()) + math.eq + draw(side)
+        if result.bounded {
+          body += math.comma + h(0.4em) + draw(args.at(3)) + sym.lt.eq + draw((result.unknown,)) + sym.lt.eq + draw(args.at(4))
+        }
+        body += h(0.6em) + sym.arrow.r.double + h(0.6em)
+        if result.symbolic-kind == "roots" and not result.all-real and result.roots.len() == 0 {
+          body
+        } else { body + draw((result.unknown,)) }
+      } else { render-tokens(evaluation-tokens, scope: current, aliases: aliases) }
+      let labelled-body = if name != none and not equation-view {
         let name-scope = current
         name-scope.insert(name, 0)
         (render-tokens((name,), scope: name-scope, aliases: aliases)
@@ -6845,16 +7379,27 @@ let calculation-builder(
       } else {
         written
       }
-      if (name == none or not stores-result or show-result) {
-        labelled-body += h(0.25em) + math.eq + h(0.25em) + render-symbolic-result(result)
-      }
-      if result-only {
-        labelled-body = render-symbolic-result(result)
+      if result-only or name == none or not stores-result or show-result {
+        let answer = if solving { render-solutions(result, aliases, show-unit) } else { render-symbolic-result(result) }
+        let sign = if solving and (result.at("numerical", default: false) or result.roots.any(result-rounded)) {
+          sym.approx
+        } else { math.eq }
+        if solving and result.roots.len() == 2 and "radicand" in result.roots.first() { sign = math.eq }
+        if equation-view and result.all-real { sign = sym.in }
+        if result-only { labelled-body = answer }
+        else if equation-view and result.symbolic-kind == "roots" and not result.all-real and result.roots.len() == 0 {
+          labelled-body += [no real solution]
+        } else {
+          labelled-body += h(0.25em) + sign + h(0.25em) + answer
+        }
       }
 
       if stores-result {
         result.insert("display", math.equation(labelled-body, block: block))
         result.insert("variable", name)
+        if solving and "si-value" in result and (assignment-is-unloaded or resolve-unit(name) != none) {
+          result.insert("unloaded", true)
+        }
         update-state(variables, old => {
           old.insert(name, result)
           old

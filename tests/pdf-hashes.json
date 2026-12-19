@@ -7,6 +7,7 @@
   "hashes": {
     "examples/all-functions.typ": "2f1e945cb07d74117258992eb20ff669fbf198013e915fa5fe6dc769ce9449ff",
     "examples/basic.typ": "19e6da1da4974c23cfd8bf398ab9a852f7fda9cbb352bc0996d7d24b1a87ae30",
+    "examples/native-solve.typ": "afbeb2e20e73d4ef56be9a0955b0cb81c87fe593398dc823f0dd8eeb44e18502",
     "tests/absolute-value.typ": "959dc6c1a126424a00b5cbebd7a9804d1b3eedac3ac876b4422a215677377d2b",
     "tests/affine-temperatures.typ": "c6d0a7525a41702d5a5b5595bed73942823e0537a95ef38b5f92326fe84082d9",
     "tests/alias-in-function-structures.typ": "2b6f2f4b0059bba56a4b448aadcbabc2d846ecb603ac87b485e1de52ded7787e",
@@ -41,6 +42,7 @@
     "tests/layout-function-rename-recovery.typ": "3300dd7d1ec93ac5aad0c788b99b8ec63d892559837a6734b8ccb10062c9fccd",
     "tests/layout-state-recovery.typ": "f2d921c429ccacc253d7b36b45cfd903f5ad067b14fff8da423ea2c681b52311",
     "tests/logarithms.typ": "a5cb2b55e783906ad342ef7fa2276ee65dbdf23faf7f2b6a55ffe1ac2b5ff47e",
+    "tests/native-solve.typ": "81391b0b826f850e090f69c7730574c6c96d23bb8a4dca4578957bc869e73c88",
     "tests/negative-structure-display.typ": "8b2969ae727d26a9356c50101ddfaee3b930beec216432d0af5fd30330ea3dd5",
     "tests/non-finite-results.typ": "31bfac4a7113c14519a8b83db166bf3e725f55cb9c2e7fedd7e1484b72bec351",
     "tests/opaque-units.typ": "009cf0a5fb13dadd9e60963d1336fc9d467da7f8b0618065899aec20b2cdf3b8",
