@@ -1,4 +1,4 @@
-// Vector and matrix lookup (0.52.0)
+// Vector and matrix lookup (0.53.0)
 // Reusable calculations with a unit-aware evaluator.
 
 #import "@preview/typcas:0.2.3": cas
@@ -544,6 +544,10 @@ for name in ("turn", "tr", "pla", "rev", "revolution", "cyc", "cycle") {
   units.insert(name, (scale: 2 * calc.pi, dims: dim()))
 }
 units.insert("rpm", (scale: 2 * calc.pi / 60, dims: dim(time: -1)))
+// Dimensionless ratios: 25 % = 0.25 and 5 ‰ = 0.005.
+units.insert("%", (scale: 0.01, dims: dim()))
+units.insert("‰", (scale: 0.001, dims: dim()))
+let ratio-units = ("%", "‰")
 // Not representable as linear or affine units: dBW, dBm
 
 
@@ -606,13 +610,15 @@ let resolve-unit-with-aliases(name, aliases: (:)) = {
   if name in aliases { resolve-unit(aliases.at(name)) } else { resolve-unit(name) }
 }
 
-let quantity(si-value, dims: zero-dim, preferred: none, affine: none, affine-kind: none, opaque: (:)) = (
+// `converts` marks a bare `%` or a written `100 %`, which asks for a percentage.
+let quantity(si-value, dims: zero-dim, preferred: none, affine: none, affine-kind: none, opaque: (:), converts: false) = (
   si-value: si-value,
   dims: dims,
   preferred: preferred,
   affine: affine,
   affine-kind: affine-kind,
   opaque: opaque,
+  converts: converts,
 )
 
 let calculation-failure(message) = (error: message)
@@ -688,6 +694,33 @@ let dimensions-name(dims) = {
   "incompatible dimensions"
 }
 
+// Join unit factors as `num/den`. A denominator with several factors gets
+// parentheses, so `m^2 kg/(s^2 K mol)` is not read as `m^2 kg/s^2 * K mol`.
+let join-unit-parts(numerator, denominator) = {
+  let top = if numerator.len() == 0 { "1" } else { numerator.join(" ") }
+  if denominator.len() == 0 { return top }
+  let bottom = denominator.join(" ")
+  top + "/" + if denominator.len() > 1 { "(" + bottom + ")" } else { bottom }
+}
+
+// A stored unit needs a space where one factor ends and the next begins.
+let unit-factor-end = regex("[\\p{L}\\p{N}_\")]$")
+let unit-factor-start = regex("^[\\p{L}_\"°]")
+
+// True when writing two unit factors together names their product, as `N` and
+// `m` give `Nm`. False for `m` and `s`, because `ms` is a millisecond.
+let unit-factors-merge(left, right) = {
+  let a = resolve-unit(left)
+  let b = resolve-unit(right)
+  let joined = resolve-unit(left + right)
+  if a == none or b == none or joined == none { return false }
+  if "dims" not in a or "dims" not in b or "dims" not in joined { return false }
+  if "affine" in joined or "affine" in a or "affine" in b { return false }
+  let scale = a.scale * b.scale
+  let dims = dims-add(a.dims, b.dims)
+  joined.dims == dims and calc.abs(joined.scale - scale) <= calc.abs(scale) * 1e-12
+}
+
 let canonical-unit(dims) = {
   let known = (
     (dim(length: 1), "m"),
@@ -744,8 +777,7 @@ let canonical-unit(dims) = {
       if exponent > 0 { numerator.push(part) } else { denominator.push(part) }
     }
   }
-  if numerator.len() == 0 { numerator.push("1") }
-  numerator.join(" ") + if denominator.len() == 0 { "" } else { "/" + denominator.join(" ") }
+  join-unit-parts(numerator, denominator)
 }
 
 let ambiguous-unit(dims) = {
@@ -800,10 +832,11 @@ let canonical-opaque-unit(opaque, dims: zero-dim) = {
   if dims != zero-dim {
     let physical = canonical-unit(dims).split("/")
     if physical.first() != "1" { numerator += physical.first().split(" ") }
-    if physical.len() > 1 { denominator += physical.at(1).split(" ") }
+    if physical.len() > 1 {
+      denominator += physical.at(1).trim("(", at: start).trim(")", at: end).split(" ")
+    }
   }
-  if numerator.len() == 0 { numerator.push("1") }
-  numerator.join(" ") + if denominator.len() == 0 { "" } else { "/" + denominator.join(" ") }
+  join-unit-parts(numerator, denominator)
 }
 
 let engineering-length-units = (
@@ -3206,7 +3239,8 @@ let letters-pattern = regex("^[\\p{L}]+$")
 let number-pattern = regex("^(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
 let leading-zeros-pattern = regex("^0+")
 let leading-letter-pattern = regex("^\\p{L}")
-let name-pattern = regex("^[\\p{L}°℃℉ℏ₂☉][\\p{L}0-9°℃℉ℏ₂☉]*(?:_[\\p{L}0-9°℃℉ℏ₂☉]+)*$")
+// `%` and `‰` are single-symbol unit names.
+let name-pattern = regex("^(?:[%‰]|[\\p{L}°℃℉ℏ₂☉][\\p{L}0-9°℃℉ℏ₂☉]*(?:_[\\p{L}0-9°℃℉ℏ₂☉]+)*)$")
 let exponent-marker-pattern = regex("[eE]")
 let function-definition-pattern = regex("^\\s*([A-Za-z]+(?:_[A-Za-z0-9]+)*)\\s*\\(([^()]*)\\)\\s*:=\\s*(.+)$")
 let integer-pattern = regex("^[0-9]+$")
@@ -3589,8 +3623,8 @@ let input-precision(tokens, scope) = {
     if significant.len() == 0 { 4 } else { calc.min(..significant) })
 }
 
-let valid-auto-digits(auto-digits) = auto-digits in ("decimal", "significant")
-let auto-digits-message = "auto-digits must be decimal or significant"
+let valid-auto-digits(auto-digits) = auto-digits in (auto, "decimal", "significant")
+let auto-digits-message = "auto-digits must be auto, decimal or significant"
 // Typst's rounding only takes whole numbers of places; anything else would stop
 // compilation with an internal type error.
 let valid-digits(digits) = (digits == none or digits == auto or type(digits) == int
@@ -3598,8 +3632,9 @@ let valid-digits(digits) = (digits == none or digits == auto or type(digits) == 
     and (digits.significant == auto or type(digits.significant) == int)))
 let digits-message = "digits must be auto or a whole number"
 
-// Unset digits (`none`) follow the rounding mode: significant mode rounds
-// automatically, decimal mode keeps the long-standing default of 4 places.
+// Unset digits (`none`) follow the rounding mode: an explicit significant mode
+// rounds automatically, while the default (`auto`) and decimal mode keep the
+// long-standing default of 4 places.
 let default-digits(digits, auto-digits) = if digits != none { digits } else if auto-digits == "significant" { auto } else { 4 }
 
 // Carry the automatic mode through scalar, paired, and structure evaluation.
@@ -3607,12 +3642,14 @@ let automatic-precision(digits, auto-digits) = {
   if not valid-auto-digits(auto-digits) { panic("math-once: " + auto-digits-message) }
   if not valid-digits(digits) { panic("math-once: " + digits-message) }
   let digits = default-digits(digits, auto-digits)
-  if digits == auto and auto-digits == "significant" { (significant: auto) } else { digits }
+  // The default mode counts significant figures once `digits: auto` is used.
+  if digits == auto and auto-digits != "decimal" { (significant: auto) } else { digits }
 }
 
 let is-name(token) = name-pattern in token
 let is-quoted-unit(token) = token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2
 let quoted-unit-name(token) = token.slice(1, token.len() - 1)
+let unquoted-token(token) = if is-quoted-unit(token) { quoted-unit-name(token) } else { token }
 let is-text-unit(token) = token.starts-with(text-unit-prefix) and token.ends-with(text-unit-suffix) and token.len() >= 2
 let text-unit-name(token) = token.slice(text-unit-prefix.len(), token.len() - text-unit-suffix.len())
 // Spelled-out ohm units, including prefixed forms such as `kohm`, display as Ω.
@@ -5212,7 +5249,11 @@ let symbolic-name-argument(tokens, operation) = {
   if tokens.len() != 1 or not is-name(symbolic-token-name(tokens.first())) {
     return calculation-failure(operation + ": the variable must be a single name")
   }
-  symbolic-token-name(tokens.first())
+  let name = symbolic-token-name(tokens.first())
+  if name in ratio-units {
+    return calculation-failure("`" + name + "` cannot be used in a CAS expression; write it as a number, such as `0.25`")
+  }
+  name
 }
 
 let symbolic-expression(tokens, scope) = {
@@ -5221,6 +5262,12 @@ let symbolic-expression(tokens, scope) = {
   }
 
   let names = tokens.map(symbolic-token-name)
+  // typCAS would read `%` as a variable or operator, so reject it here.
+  for name in names {
+    if name in ratio-units {
+      return calculation-failure("`" + name + "` cannot be used in a CAS expression; write it as a number, such as `0.25`")
+    }
+  }
   let expression = cas.parse(symbolic-source(tokens))
   for (name, item) in scope {
     if name not in names { continue }
@@ -5540,6 +5587,28 @@ let normalize-scope(scope) = {
   normalized
 }
 
+// `%` and `‰` only choose how a ratio is shown. In a calculation they act as a
+// number: `12 % * 200 J` stays J and `799 * (1 + 25 %)` is 998.75. Dividing by
+// a plain number keeps the percentage, so an average of percentages does too.
+// Multiplying by a bare `%` or a written `100 %` asks for a percentage.
+// Callers check for a ratio first: a call hashes both quantities every time.
+let drop-ratio-preference(op, left, right) = {
+  let yields(own, other, first) = {
+    if own.preferred not in ratio-units { return false }
+    if other.preferred in ratio-units {
+      return op == "*" and other.converts and (first or not own.converts)
+    }
+    if other.preferred != none or not is-dimensionless(other) { return true }
+    not (op == "/" or (op == "*" and own.converts))
+  }
+  let drop-left = yields(left, right, true)
+  let drop-right = yields(right, left, false)
+  (
+    if drop-left { (..left, preferred: none, converts: false) } else { left },
+    if drop-right { (..right, preferred: none, converts: false) } else { right },
+  )
+}
+
 let apply-op(op, left, right, soft: false) = {
   if op == "+" or op == "-" {
     if left.dims != right.dims or left.opaque != right.opaque {
@@ -5580,7 +5649,12 @@ let apply-op(op, left, right, soft: false) = {
       if op == "+" { left.si-value + right.si-value } else { left.si-value - right.si-value },
       dims: left.dims,
       opaque: left.opaque,
-      preferred: if left.preferred != none { left.preferred } else { right.preferred },
+      preferred: {
+        let (left, right) = if left.preferred in ratio-units or right.preferred in ratio-units {
+          drop-ratio-preference(op, left, right)
+        } else { (left, right) }
+        if left.preferred != none { left.preferred } else { right.preferred }
+      },
       affine-kind: result-kind,
     )
   }
@@ -5604,6 +5678,9 @@ let apply-op(op, left, right, soft: false) = {
     if left.affine != none or right.affine != none {
       return calculation-fail("affine units must be multiplied by a plain number", soft: soft)
     }
+    let (left, right) = if left.preferred in ratio-units or right.preferred in ratio-units {
+      drop-ratio-preference(op, left, right)
+    } else { (left, right) }
     return quantity(
       left.si-value * right.si-value,
       dims: dims-add(left.dims, right.dims),
@@ -5630,6 +5707,7 @@ let apply-op(op, left, right, soft: false) = {
       } else {
         none
       },
+      converts: left.converts != right.converts,
     )
   }
   if op == "/" {
@@ -5639,12 +5717,16 @@ let apply-op(op, left, right, soft: false) = {
     if right.si-value == 0 {
       return calculation-fail("cannot divide by zero", soft: soft)
     }
+    let (left, right) = if left.preferred in ratio-units or right.preferred in ratio-units {
+      drop-ratio-preference(op, left, right)
+    } else { (left, right) }
     return quantity(
       left.si-value / right.si-value,
       dims: dims-add(left.dims, right.dims, factor: -1),
       opaque: opaque-add(left.opaque, right.opaque, factor: -1),
       preferred: if is-dimensionless(right) and right.preferred == none { left.preferred } else { none },
       affine-kind: if is-dimensionless(right) and right.preferred == none { left.affine-kind } else { none },
+      converts: left.converts and right.preferred == none,
     )
   }
   if op == "^" {
@@ -5792,7 +5874,8 @@ let apply-function(name, argument, soft: false) = {
       else { calc.atan(argument.si-value) }
     return quantity(angle.rad(), preferred: "degree")
   }
-  let angle = if argument.preferred == none {
+  // A percentage is still a plain number, so it is read in degrees too.
+  let angle = if argument.preferred == none or argument.preferred in ratio-units {
     argument.si-value * calc.pi / 180
   } else {
     argument.si-value
@@ -5902,7 +5985,21 @@ let simple-quantity(token, aliases, unloaded) = {
   if unit == none { return none }
   let offset = unit.at("offset", default: 0.0)
   quantity(unit.scale + offset, dims: unit.dims, preferred: name,
-    affine: if offset == 0.0 { none } else { (scale: unit.scale, offset: offset) })
+    affine: if offset == 0.0 { none } else { (scale: unit.scale, offset: offset) },
+    converts: name in ratio-units)
+}
+
+// The position after `12 %`, or none when the unit does not belong to the
+// number alone, as in `1/12 %`, `2^12 %`, and `12 %^2`.
+let ratio-literal-end(tokens, position) = {
+  let after = position + 1
+  if tokens.at(after, default: none) == "*" { after += 1 }
+  if unquoted-token(tokens.at(after, default: "")) not in ratio-units { return none }
+  let before = position - 1
+  while before >= 0 and tokens.at(before) in ("+", "-") { before -= 1 }
+  if before >= 0 and tokens.at(before) in ("/", "^") { return none }
+  if tokens.at(after + 1, default: none) == "^" { return none }
+  after + 1
 }
 
 let parse(tokens, scope: (:), unloaded: (), aliases: (:), custom-units: false, override-opaque: false, strict-units: false, soft: false) = {
@@ -5917,6 +6014,7 @@ let parse(tokens, scope: (:), unloaded: (), aliases: (:), custom-units: false, o
     }
   }
   let precedence = ("+": 1, "-": 1, "*": 2, "/": 2, "^": 3)
+  let has-ratio = "%" in tokens or "‰" in tokens or "\"%\"" in tokens or "\"‰\"" in tokens
 
   // Flat scalar expressions need no recursive parser closure. Scope
   // validation above still runs, including unused user-supplied initial values.
@@ -6031,7 +6129,13 @@ let parse(tokens, scope: (:), unloaded: (), aliases: (:), custom-units: false, o
       if not is-finite-number(left.si-value) {
         return (calculation-fail("the number `" + token + "` is too large to calculate", soft: soft), position + 1)
       }
-      position += 1
+      let ratio-end = if has-ratio { ratio-literal-end(tokens, position) } else { none }
+      if ratio-end == none { position += 1 } else {
+        let ratio = unquoted-token(tokens.at(ratio-end - 1))
+        let value = left.si-value * resolve-unit(ratio).scale
+        left = quantity(value, preferred: ratio, converts: value == 1)
+        position = ratio-end
+      }
     } else if (name-pattern in token) or (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2) or (token.starts-with(text-unit-prefix) and token.ends-with(text-unit-suffix) and token.len() >= 2) {
       let symbolic = (token.starts-with(text-unit-prefix) and token.ends-with(text-unit-suffix) and token.len() >= 2)
       let quoted = (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2)
@@ -6061,6 +6165,7 @@ let parse(tokens, scope: (:), unloaded: (), aliases: (:), custom-units: false, o
             dims: unit.dims,
             preferred: unit-name,
             affine: affine,
+            converts: unit-name in ratio-units,
           )
         } else if quoted and custom-units and strict-units {
           return (
@@ -6196,6 +6301,68 @@ let normalize-math-unit-tokens(tokens) = {
   normalized
 }
 
+// Tell a written result (`= 80 %`, `= 0.034 = 3.4 %`) from an output unit
+// (`= %`, `= m^2`, `= 1/m`, `= 10^3 J`). Only the result has a number of its own.
+let has-written-result(tokens) = {
+  let depth = 0
+  let after-equals = false
+  let powers-of-ten = false
+  let names = false
+  for (index, token) in tokens.enumerate() {
+    if token == "(" { depth += 1 }
+    if token == ")" { depth -= 1 }
+    if token == "=" and depth == 0 {
+      if powers-of-ten and not names { return true }
+      (after-equals, powers-of-ten, names) = (true, false, false)
+    } else if after-equals and number-pattern in token {
+      let before = index - 1
+      while tokens.at(before) in ("(", "+", "-") { before -= 1 }
+      if tokens.at(before) == "^" { continue }
+      let after = index + 1
+      while tokens.at(after, default: none) == ")" { after += 1 }
+      let next = tokens.at(after, default: none)
+      if token == "10" and next == "^" { powers-of-ten = true }
+      else if not (token == "1" and next == "/") { return true }
+    } else if name-pattern in unquoted-token(token) {
+      names = true
+    }
+  }
+  powers-of-ten and not names
+}
+let written-result-message = "leave out the typed result after `=`; only an output unit can follow, such as `= %`"
+
+// `100 ± 5 %` usually means 5 % of 100, but adding the ratio gives 100 ± 0.05.
+// Refuse it instead of guessing. `20 % ± 5 %` and `1 ± 5 %` have one meaning.
+let has-ambiguous-tolerance(tokens, ..options) = {
+  for (index, token) in tokens.enumerate() {
+    if token not in ("±", "∓") { continue }
+    let start = index
+    let depth = 0
+    while start > 0 {
+      let previous = tokens.at(start - 1)
+      if previous == ")" { depth += 1 }
+      if previous in ("(", ",") and depth == 0 { break }
+      if previous == "(" { depth -= 1 }
+      start -= 1
+    }
+    let end = index + 1
+    while end < tokens.len() {
+      let next = tokens.at(end)
+      if depth == 0 and next in (")", ",", "+", "-", "±", "∓") { break }
+      if next == "(" { depth += 1 }
+      if next == ")" { depth -= 1 }
+      end += 1
+    }
+    let sides = (tokens.slice(start, index), tokens.slice(index + 1, end))
+    if sides.any(side => side.len() == 0) or sides.first() == ("1",) { continue }
+    let (base, tolerance) = sides.map(side => parse(
+      add-implicit-multiplication(paired-sign-branches(side).first()), ..options, soft: true))
+    if is-calculation-failure(base) or is-calculation-failure(tolerance) { continue }
+    if tolerance.preferred in ratio-units and base.preferred not in ratio-units { return true }
+  }
+  false
+}
+
 /// Evaluate a unit-aware expression containing numbers, units, variables,
 /// `sin`, `cos`, `tan`, `asin`/`arcsin`, `acos`/`arccos`, `atan`/`arctan`,
 /// `atan2`, `ln`, `log_b`, `abs`, `floor`, `ceil`, `round`, absolute-value bars,
@@ -6226,6 +6393,9 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
       "display-only mathematical symbols cannot be evaluated as one numeric value",
       soft: soft,
     )
+  }
+  if "=" in raw-tokens and has-written-result(raw-tokens) {
+    return calculation-fail(written-result-message, soft: soft)
   }
   let depth = 0
   let conversion-index = none
@@ -6263,6 +6433,12 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
   if target-tokens != none and target-tokens.len() == 0 { return calculation-fail("missing output unit", soft: soft) }
 
   if expression-tokens.any(token => token in ("±", "∓")) {
+    if has-ambiguous-tolerance(expression-tokens, scope: scope, unloaded: unloaded, aliases: aliases, strict-units: strict-units) {
+      return calculation-fail(
+        "`±` with a percentage of another value is ambiguous; write a relative tolerance as a factor, such as `100 * (1 ± 5 %)`",
+        soft: soft,
+      )
+    }
     let branches = ()
     for branch-tokens in paired-sign-branches(raw-tokens) {
       let branch = calculate(
@@ -6349,9 +6525,36 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
       }
     }
     // Keep quotes on custom labels so a stored preferred unit can be parsed again.
-    output-unit = target-tokens.map(token => if (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2) and resolve-unit(quoted-unit-name(token)) != none {
+    // Keep a space between adjacent factors, so `1/(m s)` is not stored as `1/(ms)`.
+    let stored-tokens = target-tokens.map(token => if (token.starts-with("\"") and token.ends-with("\"") and token.len() >= 2) and resolve-unit(quoted-unit-name(token)) != none {
       quoted-unit-name(token)
-    } else { token }).join("")
+    } else { token })
+    output-unit = ""
+    let merged-previous = false
+    for (index, token) in stored-tokens.enumerate() {
+      let previous = if index > 0 { stored-tokens.at(index - 1) } else { none }
+      if previous != none and previous.ends-with(unit-factor-end) and token.starts-with(unit-factor-start) {
+        // Write `N m` as `Nm` only when that cannot change what is parsed back:
+        // no division or power next to the pair, no renamed units, and the
+        // joined name is the same product.
+        let before = if index > 1 { stored-tokens.at(index - 2) } else { none }
+        let after = stored-tokens.at(index + 1, default: none)
+        let merge = (
+          not merged-previous
+            and before not in ("/", "^")
+            and after != "^"
+            and previous not in aliases
+            and token not in aliases
+            and (previous + token) not in aliases
+            and unit-factors-merge(previous, token)
+        )
+        if not merge { output-unit += " " }
+        merged-previous = merge
+      } else {
+        merged-previous = false
+      }
+      output-unit += token
+    }
     output-scale = if target.affine == none { target.si-value } else { target.affine.scale }
     output-offset = if target.affine == none or result.affine-kind == "difference" { 0.0 } else { target.affine.offset }
   } else if output-unit == none and result.opaque.len() > 0 {
@@ -6480,7 +6683,7 @@ let calculation-builder(
   initial-state: (:),
   key: "math-once-calculation",
   digits: none,
-  auto-digits: "decimal",
+  auto-digits: auto,
   block: auto,
   supplement: auto,
   strict: false,
@@ -6558,7 +6761,17 @@ let calculation-builder(
     if type(unit) == content and unit.func() == math.equation {
       candidates += normalize-math-unit-tokens(candidates)
     }
-    candidates
+    // A stored unit may write two factors together (`N m` as `Nm`), so a
+    // rename of the joined name must be in scope for that check too.
+    let joined = ()
+    for index in range(1, candidates.len()) {
+      let left = candidates.at(index - 1)
+      let right = candidates.at(index)
+      if left.ends-with(unit-factor-end) and right.starts-with(unit-factor-start) {
+        joined.push(left + right)
+      }
+    }
+    candidates + joined
   }
 
   // State names that unit tokens can select in referenced-scope. When none
@@ -6837,7 +7050,7 @@ let calculation-builder(
       builder-error("plus/minus expressions have two paired results and cannot be stored as one value")
       return
     }
-    if has-display-symbol {
+    if has-display-symbol or spec.written-result {
       if illegal-assignment {
         builder-error("`" + name + "` is " + reserved-name-kind + " and cannot be used as a variable")
       } else if stores-result {
@@ -6971,12 +7184,14 @@ let calculation-builder(
       builder-error("`" + missing.first() + "` is not set")
     } else if missing.len() > 0 and result-only {
       builder-error("`" + missing.first() + "` is not set, so there is no result to show")
-    } else if missing.len() > 0 and (calculated-assignment or has-paired-sign) {
+    } else if missing.len() > 0 and (calculated-assignment or has-paired-sign or spec.shown-as-written) {
       // Preserve ordinary symbolic equations when their right-hand side
       // cannot be evaluated from known variables, numbers, and units.
       render-tokens(tokenize(source), scope: current, aliases: aliases)
     } else if missing.len() > 0 {
       builder-error("`" + missing.first() + "` is not set")
+    } else if spec.shown-as-written and (function-error != none or calculation-error != none) {
+      render-tokens(tokenize(source), scope: current, aliases: aliases)
     } else if function-error != none {
       if update != none and stores-result { update-state(variables, update) }
       builder-error(function-error)
@@ -7175,6 +7390,8 @@ let calculation-builder(
       }
       written
     }
+    // Without an output conversion, every evaluation token is a written token.
+    let written-length = evaluation-tokens.len()
     let has-absolute-bars = "|" in evaluation-tokens
     let absolute-evaluation-tokens = absolute-value-tokens(evaluation-tokens)
     if absolute-evaluation-tokens != none { evaluation-tokens = absolute-evaluation-tokens }
@@ -7190,6 +7407,17 @@ let calculation-builder(
         break
       }
     }
+    let requests-result = (stores-result or result-only or unit != none or size != none)
+    // An equation that ends in a typed result is shown as written.
+    let written-result = (assignment != none and not requests-result
+      and "=" in evaluation-tokens and has-written-result(evaluation-tokens))
+    // `%` is common in equations that are only meant to be read, such as
+    // `R = 100 ohm ± 5 %`. Without a requested result or unit, one that cannot
+    // be calculated is shown as written instead of as an error.
+    let shown-as-written = (not requests-result and not display-only
+      and tokens.len() == written-length
+      and ("%" in evaluation-tokens or "‰" in evaluation-tokens
+        or "\"%\"" in evaluation-tokens or "\"‰\"" in evaluation-tokens))
     let spec = (
       source: source,
       name: name,
@@ -7206,6 +7434,8 @@ let calculation-builder(
       has-absolute-bars: has-absolute-bars,
       has-paired-sign: has-paired-sign,
       has-display-symbol: has-display-symbol,
+      written-result: written-result,
+      shown-as-written: shown-as-written,
       precision: automatic-precision(digits, auto-digits),
       unit: unit,
       size: size,
@@ -7529,8 +7759,9 @@ let rename-unit(from, to, key: "math-once-calculation") = {
 /// - `digits`: Decimal places, or `auto` for automatic input precision.
 ///   Default: `4`, or `auto` when `auto-digits` is "significant".
 /// - `auto-digits`: How `digits: auto` counts input precision: "decimal"
-///   for decimal places or "significant" for significant figures.
-///   Default: "decimal".
+///   for decimal places or "significant" for significant figures. `auto`
+///   counts significant figures but keeps the default of 4 decimal places
+///   when `digits` is not set. Default: `auto`.
 /// - `scope`: Numbers or earlier calculate results available as variables.
 ///   Unit names are reserved and cannot be used as variable names. Stateful
 ///   calculation builders also reserve their built-in `e` and `pi` constants.
@@ -7550,7 +7781,7 @@ let rename-unit(from, to, key: "math-once-calculation") = {
 /// `dimensions`, `unit`, `size`, and `source`.
 /// A paired-sign expression instead returns `alternatives: true`, `display`,
 /// and tuples named `branches`, `values`, `exacts`, `si-values`, and `units`.
-#let calculate(source, digits: none, auto-digits: "decimal", scope: (:), unit: none, size: none, block: true, strict-units: false, approx: false) = {
+#let calculate(source, digits: none, auto-digits: auto, scope: (:), unit: none, size: none, block: true, strict-units: false, approx: false) = {
   if not (_engine.valid-approx)(approx) { panic("math-once calculate: " + _engine.approx-message) }
   let unit-error = _unit-option-error(unit)
   if unit-error != none { panic("math-once calculate: " + unit-error) }
@@ -7582,8 +7813,10 @@ let rename-unit(from, to, key: "math-once-calculation") = {
 /// - `digits`: Default decimal places for runner calls, or `auto`. Default:
 ///   `4`, or `auto` when `auto-digits` is "significant".
 /// - `auto-digits`: How `digits: auto` counts input precision: "decimal"
-///   for decimal places or "significant" for significant figures. Fixed
-///   integer `digits` settings are unchanged. Default: "decimal".
+///   for decimal places or "significant" for significant figures. `auto`
+///   counts significant figures but keeps the default of 4 decimal places
+///   when `digits` is not set. Fixed integer `digits` settings are unchanged.
+///   Default: `auto`.
 /// - `block`: `auto` follows Typst math input (`$x$` inline, `$ x $` block)
 ///   and keeps raw/string input centered. A boolean forces the layout.
 ///   Default: `auto`.
@@ -7624,7 +7857,7 @@ let rename-unit(from, to, key: "math-once-calculation") = {
   initial-state: (:),
   key: "math-once-calculation",
   digits: none,
-  auto-digits: "decimal",
+  auto-digits: auto,
   block: auto,
   supplement: auto,
   strict: false,

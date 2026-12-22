@@ -22,7 +22,7 @@
 }
 
 // Precision survives switching between rounding modes.
-#let mixed = calculation-builder(key: "review-mixed", strict: true, digits: auto)
+#let mixed = calculation-builder(key: "review-mixed", strict: true, digits: auto, auto-digits: "decimal")
 #mixed(`length := 1.20`)
 #mixed(`scaled := length * 1.000`, auto-digits: "significant")
 #context {

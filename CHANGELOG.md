@@ -1,6 +1,6 @@
 # Changelog
 
-## Vector and matrix lookup demo (based on 0.52.0)
+## Vector and matrix lookup demo (based on 0.53.0)
 
 - Added `get(D, x)`, `get(D, y)`, `get(D, z)` and `get(D, 1)` for vector components, and `get(M, 2, 1)` for matrix cells (row first). Indices start at 1. Lookups preserve units and precision. Import `get` for Typst math syntax if using selective imports.
 - Fixed vectors and matrices stored under an unloaded unit name being reported as not set. After `#unload($D$)` and `D := vec(5, 2, 0)`, using `D` (for example in `D - G`) failed with "`D` is not set", because only scalar values were told apart from the bare unload marker. Scalars were not affected.
@@ -8,6 +8,28 @@
 - Fixed `get()` in `calculate` when `scope` contains stored vectors or matrices.
 - Fixed `restore-units()` deleting ordinary variables that held copies of vectors or matrices from unloaded names.
 - Added the `tests/unload-structures.typ` regression fixture.
+
+## Percent unit demo (based on 0.53.0)
+
+- **Breaking**: `calculation-builder` now calculates equations that contain `%` or `‰`. Before, it always showed them as written. `delta = 0.1/2.9 dot 100 %` now ends in `= 3.4483 %`, `95 % "CI"` ends in `= 0.95 "CI"`, and CAS calls such as `simplify(25 % + x)` give an error. An equation that cannot be calculated, such as `R = 100 "ohm" ± 5 %` or one with an unset variable, is still shown as written unless it stores a value or asks for a unit or `result-only`. To show any other equation as written, use plain `$ ... $` or `#equation($ ... $)` instead of the builder. A `scope` or `initial-state` key can no longer be named `%` or `‰`.
+- **Breaking**: A result typed after a second `=` is no longer read as an output unit. `x = 5 "kg" = 5000 "g"` used to show `x = 5 kg = 1 5000 g`; it is now shown as written, and so are `eta = 80/100 = 80 %` and equations with several typed steps. With `:=`, `unit:`, `size:`, `result-only`, or `calculate`, a typed result is an error: remove it, or keep only the unit, as in `x := 5 "kg" = "g"`. Units such as `= 1/m`, `= m^2`, and `= 10^3 "J"` work as before.
+- `%` and `‰` are now real dimensionless units (0.01 and 0.001). `unit: $%$` shows a ratio as a percentage, so `abs(x - y) / y` with `unit: $%$` shows `3.4 %` without `* 100` or `text-unit("%")`. In Typst math, `"%"` works as a quoted unit too.
+- In a calculation, a percentage acts as a number: `12 % * 200 "J"` gives `24 J`, `799 * (1 + 25 %)` gives `998.75`, and `sin(50 %)` equals `sin(0.5)`, in degrees. The result stays a percentage when only percentages are added or subtracted, when a percentage is divided by a number, and when a number is multiplied by a written `100 %`. Use `unit: $%$` to ask for one in other cases.
+- `100 ± 5 %` is an error in `calculate`, because it can mean 5 % of 100 or 0.05. Write `100 * (1 ± 5 %)` for a relative tolerance.
+- Code that multiplies by 100 and uses `unit: $#text-unit("%")$` keeps working. That label is only text, so such a value is the number 25, not 0.25, and should not be combined with `%` values.
+- Added a regression fixture for percent and per-mille units and for typed results.
+
+## 0.53.0
+
+- **Breaking**: `digits: auto` now counts significant figures by default instead of decimal places. Before, `1.5 mol * 20.8 J/(mol*K) * 300 K to kJ` with `digits: auto` rounded to the fewest decimal places (0, from `300 K`) in the output unit and showed `9 kJ`; it now keeps the 2 significant figures of `1.5 mol` and shows `9.4 kJ`. The new default is `auto-digits: auto`. Leaving out `digits` still means 4 decimal places, so calculations without `digits: auto` are unchanged, and an explicit `auto-digits: "significant"` still makes `digits: auto` the default. To keep counting decimal places, add `auto-digits: "decimal"` to `calculation-builder` or `calculate`. An invalid `auto-digits` now reports "auto-digits must be auto, decimal or significant".
+- Added a regression fixture for the default significant-figure counting.
+- Documented `auto-digits` on the `calculate` reference page.
+
+## 0.52.1
+
+- Automatic SI units now put a denominator with several factors in parentheses. A molar heat capacity such as `R := 8.314 J/("mol" dot K)` used to show its SI form as `m^2 kg/s^2 K mol`, which reads as `K mol` in the numerator. It now shows `m^2 kg/(s^2 K mol)`, and conversion error messages use the same form.
+- A requested `unit:` keeps a space between factors when writing them together would name a different unit. Before, `unit: "1/(m s)"` was stored as `1/(ms)`, so reusing the value read it as reciprocal milliseconds and was off by a factor of 1000, and `m^3/(kg s^2)` failed on the unknown unit `kgs`. Factors whose joined name means the same product, such as `N m` as `Nm`, are still written together, except next to a power (`kN m^2`), after a division (`/W h`), or when one of the names is a renamed unit.
+- Added a regression fixture for compound SI denominators and for reusing an automatic unit as `unit:`.
 
 ## 0.52.0
 

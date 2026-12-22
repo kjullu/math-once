@@ -158,11 +158,44 @@ Prefixes are resolved generically for supported SI units. Micro accepts `µ`,
 | Time | `s`/`sec`, `min`, `h`/`hr`, `day`, `week` |
 | Volume | `L`/`l` and derived `m^3` |
 | Angles | `rad`, `sr`, `deg`, `degree`, `°` |
+| Ratios | `%` (0.01), `‰` (0.001) |
 | Mechanical SI | `Hz`, `N`, `Nm`, `Ncm`, `Nmm`, `Pa`, `J`, `W` |
 | Electrical SI | `C`, `V`, `F`, `ohm`/`Ω`, `S`, `Wb`, `T`, `H` |
 | Other derived SI | `lm`, `lx`, `Bq`, `Gy`, `Sv`, `kat` |
 | Energy and pressure | `Wh`, `eV`, `cal`, `bar`, `atm` |
 | Imperial and common | `inch`, `ft`, `yd`, `mi`, `mph`, `kn`, `ton` |
+
+`%` and `‰` are dimensionless units, so `unit: $%$` turns a ratio into a
+percentage without writing `* 100`:
+
+```typ
+#eq($ delta := abs(x - y) / y $, digits: 1, unit: $%$)  // x = 3, y = 2.9 → 3.4 %
+#eq($ M := 12 % * 200 "kg" $)                           // 24 kg
+```
+
+In a calculation, a percentage acts as a number, and the result is only shown
+in `%` when that is what you wrote or asked for:
+
+| Input | Result |
+| --- | --- |
+| `799 * (1 + 25 %)` | `998.75` |
+| `5 * 12 %` | `0.6`, or `60 %` with `unit: $%$` |
+| `0.1/2.9 dot 100 %` | `3.4483 %` |
+| `12 % + 14 %` | `26 %` |
+| `(12 % + 14 %) / 2` | `13 %` |
+| `200 "J" / (50 %)` | `400 J` |
+
+Put parentheses around a percentage you divide by. Without them,
+`200 "J" / 50 %` means `(200 "J" / 50) * %`.
+
+`100 ± 5 %` can mean 5 % of 100 or 0.05, so it is not calculated. Write a
+relative tolerance as `100 * (1 ± 5 %)`.
+
+Do not combine `%` with the older `unit: $#text-unit("%")$` form. That label is
+only text: `5/20 * 100` with it is the number 25, so adding `1 %` gives 25.01.
+Use `5/20` with `unit: $%$` instead.
+
+`%` and `‰` cannot be unloaded or renamed, and CAS functions do not accept them.
 
 The built-in catalog mirrors 244 of the 246 named unit groups shipped by
 Qalculate 5.10, including their listed aliases. This adds astronomical and

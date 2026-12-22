@@ -43,7 +43,7 @@
   "invalid-reset-name.typ": "names must contain letters and optional letter or number subscripts",
   "invalid-reset-units.typ": "math-once reset: units must be auto, a boolean, or an array of names",
   "tan-undefined.typ": "math-once calculate: `tan` is undefined at odd multiples of 90 degrees",
-  "invalid-auto-digits.typ": "math-once calculation-builder: auto-digits must be decimal or significant",
+  "invalid-auto-digits.typ": "math-once calculation-builder: auto-digits must be auto, decimal or significant",
   "invalid-initial-order.typ": "scope `alpha` must be a number or calculate result",
   "vector-star-product.typ": "use `bullet` for the dot product or `times` for the cross product",
   "dot-product-length.typ": "`bullet` (dot product) requires two vectors",
@@ -82,5 +82,7 @@
   "calculate-size-content.typ": "math-once calculate: size must be a positive number, a string, or a math expression, such as `size: $2 dot 10^3$`, not [bad]",
   "evaluate-code-scope-type.typ": "math-once evaluate-code: `scope:` must be a dictionary of values, such as `scope: (v: 12)`, not false",
   "shared-builder-initial-state.typ": "scope `factor` must be a number or calculate result",
-  "approx-type.typ": "math-once calculation-builder: approx must be true, false, or auto"
+  "approx-type.typ": "math-once calculation-builder: approx must be true, false, or auto",
+  "ambiguous-percent-tolerance.typ": "with a percentage of another value is ambiguous",
+  "written-result.typ": "leave out the typed result after `=`"
 }
