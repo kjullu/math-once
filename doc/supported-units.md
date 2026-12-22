@@ -25,6 +25,7 @@ entries below. Products, quotients, and integer powers such as `m/s`,
 | Knot abbreviation | `kn` |
 | Newton metre | `Nm`, `Ncm`, `Nmm` |
 | Watt-hour | `Wh` |
+| Percent, per mille | `%`, `‰` |
 
 `t`, `tonne`, and `ton` all mean a metric tonne. Use `h`, `hr`, `hrs`, or
 `hour` for hours.

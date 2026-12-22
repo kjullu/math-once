@@ -80,6 +80,23 @@ symbolic equations such as `$f(x) = x + 1$` remain display-only. A simple
 equation whose right-hand side contains unknown names also remains symbolic
 instead of producing an unset-variable error.
 
+A second `=` can choose the output unit. If you type a result there instead, the
+equation is shown as you wrote it, and the typed result is not checked:
+
+```typ
+#plain($x = 5000 "g" = "kg"$)
+// x = 5000 g = 5 kg
+
+#plain($x = 5000 "g" = 5 "kg"$)
+// x = 5000 g = 5 kg, as written
+```
+
+With `:=`, leave the typed result out; it gives an error there.
+
+An equation with `%` or `‰` that cannot be calculated, such as
+`$R = 100 "ohm" ± 5 %$`, is also shown as written. It gives an error if you store
+it with `:=`, choose a unit, or use `result-only`.
+
 ## Symbolic calculations
 
 For the complete guide, see
@@ -196,6 +213,8 @@ arrows, and symbol variants:
 #eq(`x eq.not infinity`)
 #eq("p = q arrow.r r")
 ```
+
+`%` and `‰` are not in this group: they are [units](units.md#supported-units).
 
 Named symbols, their Unicode characters, and symbols already parsed inside
 `$...$` are accepted. Ordinary `+`, `-`, multiplication, division, and powers
