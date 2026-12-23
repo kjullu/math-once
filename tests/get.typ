@@ -23,3 +23,28 @@
 #assert(calculate(`get(vec(1, 2, 3, 4), 4)`).exact == 4)
 #assert(calculate(`get(vec(get(vec(1, 2), y), 3), x)`).exact == 2)
 #assert(calculate(`get(vec(1.25 m, 2 m), 1) to cm`).exact == 125)
+
+// The substitution step shows the picked number.
+#eq($ k := 3 $)
+#eq($ k + get(D, x) $)
+#eq($ get(arrow(v), 2) dot get(X, 1, 2) $)
+
+// A function or variable the user named `get` replaces the built-in lookup.
+#let user = calculation-builder(key: "user-get")
+#user($ get(a_1, b_1) := a_1 * b_1 $)
+#user($ f(t) := get(2, t) $)
+#user($ y_1 := f(5) $)
+#context assert.eq(user().y_1.exact, 10)
+#assert.eq(calculate(`get (2 + 1)`, scope: (get: 4)).exact, 12)
+
+// A stored J or Nm vector keeps its unit through get.
+#let torque = calculation-builder(key: "get-torque")
+#torque($ r_v := vec(1 "m", 2 "m", 0 "m") $)
+#torque($ F_v := vec(3 "N", 4 "N", 5 "N") $)
+#torque($ M_v := r_v × F_v $, unit: $"N" "m"$)
+#torque($ get(M_v, z) $)
+#torque($ get(r_v × F_v, z) $, unit: $"J"$)
+#context {
+  let state = torque()
+  assert.eq(calculate($get(M_v, z)$, scope: state).unit, "Nm")
+}

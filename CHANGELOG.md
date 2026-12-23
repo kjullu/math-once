@@ -7,7 +7,11 @@
 - Repeating `unload` or moving a unit alias again with `rename-unit` now preserves vectors and matrices stored under the original unit name.
 - Fixed `get()` in `calculate` when `scope` contains stored vectors or matrices.
 - Fixed `restore-units()` deleting ordinary variables that held copies of vectors or matrices from unloaded names.
-- Added the `tests/unload-structures.typ` regression fixture.
+- The substitution step shows the picked number: `k + get(D, x)` shows `= 3 + 5 = 8` instead of repeating `get(D, x)`. A `get` on an expression such as `get(r_v × F_v, z)` is still shown as written.
+- A function or variable you name `get` replaces the built-in lookup, so `get(a_1, b_1) := a_1 * b_1` followed by `f(t) := get(2, t)` gives `f(5) = 10`, and a variable `get` multiplies a bracket after it, as in `get (2 + 1)`.
+- `get` on a J/Nm-type result such as `get(r_v × F_v, z)` now reports the same "ambiguous unit" error as `r_v × F_v`, instead of picking `kg*m^2/s^2`. Give `unit:` to choose one.
+- `get(D, x)` when `D` is still a unit name now says to use `#unload($D$)` first, instead of "get expects a vector or matrix".
+- Added the `tests/unload-structures.typ` regression fixture and `get` regression tests.
 
 ## Percent unit demo (based on 0.53.0)
 

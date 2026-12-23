@@ -4103,9 +4103,12 @@ let function-definition(source) = {
   )
 }
 
+// A function or variable the user named `get` replaces the built-in lookup.
+let uses-builtin-get(tokens, scope) = "get" in tokens and "get" not in scope
+
 // Selectors are literal labels, even when x, y or z is also a variable.
-let selector-positions(tokens) = {
-  if "get" not in tokens { return () }
+let selector-positions(tokens, scope) = {
+  if not uses-builtin-get(tokens, scope) { return () }
   let stack = ()
   let positions = ()
   for (i, token) in tokens.enumerate() {
@@ -4120,7 +4123,7 @@ let selector-positions(tokens) = {
   positions
 }
 
-let substitute-function(definition, arguments) = {
+let substitute-function(definition, arguments, scope) = {
   if arguments.len() != definition.parameters.len() {
     return calculation-failure(
       "function `" + definition.name + "` expects " + str(definition.parameters.len())
@@ -4132,7 +4135,7 @@ let substitute-function(definition, arguments) = {
     substitutions.insert(parameter, argument)
   }
   let result = ()
-  let selectors = selector-positions(definition.body-tokens)
+  let selectors = selector-positions(definition.body-tokens, scope)
   for (i, token) in definition.body-tokens.enumerate() {
     if token in substitutions and i not in selectors {
       result.push("(")
@@ -4185,7 +4188,7 @@ let expand-function-calls(tokens, scope, stack: (), depth: 0) = {
         if (type(expanded-argument) == dictionary and "error" in expanded-argument) { return expanded-argument }
         expanded-arguments.push(expanded-argument.first())
       }
-      let expanded = substitute-function(definition, expanded-arguments)
+      let expanded = substitute-function(definition, expanded-arguments, scope)
       if (type(expanded) == dictionary and "error" in expanded) { return expanded }
       let nested = expand-function-calls(
         expanded,
@@ -4317,6 +4320,8 @@ let matrix-result(rows, source: none) = (
   source: source,
 )
 
+let intermediate-fallback-units = ("1/s", "m^2/s^2", "kg*m^2/s^2", "cd")
+
 // Intermediate values have no requested unit. When their dimension has several
 // names, such as J and Nm, store them in base SI units so later steps convert.
 let intermediate-calculation(calculate-fn, source, ..args) = {
@@ -4325,7 +4330,7 @@ let intermediate-calculation(calculate-fn, source, ..args) = {
   if ((type(result) == dictionary and "error" in result)
     and named.at("unit", default: none) == none
     and result.error.starts-with("ambiguous unit")) {
-    for fallback in ("1/s", "m^2/s^2", "kg*m^2/s^2", "cd") {
+    for fallback in intermediate-fallback-units {
       named.insert("unit", fallback)
       let retry = calculate-fn(source, ..named)
       if not (type(retry) == dictionary and "error" in retry) { return retry }
@@ -4837,8 +4842,23 @@ let resolve-get(calculate-fn, tokens, digits, scope, aliases, unloaded, strict-u
           strict-units: strict-units, implicit: true, final: false,
         )
         if value != none and "error" in value { return value }
+        let target = args.first()
+        if (not is-structure-result(value) and target.len() == 1
+          and target.first() not in scope and resolve-unit(target.first()) != none) {
+          let name = target.first()
+          return calculation-failure(
+            "`" + name + "` is a unit name; use `#unload($" + name + "$)` before storing a vector in it",
+          )
+        }
         let item = get-item(value, args.slice(1))
         if "error" in item { return item }
+        // A base SI unit chosen only because J and Nm were both possible is no
+        // answer to that ambiguity: drop it so the final result reports it.
+        if (ambiguous-unit(item.at("dimensions", default: none)) != none
+          and item.at("unit-source", default: item.at("unit", default: none)) in intermediate-fallback-units) {
+          item.insert("unit", none)
+          if "unit-source" in item { let _ = item.remove("unit-source") }
+        }
         let name = "mathonceget" + str(counter)
         while name in scope or name in tokens {
           counter += 1
@@ -4863,7 +4883,7 @@ let paired-sign-branches(tokens) = (
 
 let calculate-expanded(calculate-fn, tokens, digits, scope, unit, size, block, unloaded, aliases, strict-units: false, render: true) = {
   let written = tokens
-  if "get" in tokens {
+  if uses-builtin-get(tokens, scope) {
     let resolved = resolve-get(calculate-fn, tokens, digits, scope, aliases, unloaded, strict-units)
     if type(resolved) == dictionary { return resolved }
     (tokens, scope) = resolved
@@ -5118,9 +5138,51 @@ let kept-constant(token, scope, substitute-constants) = (
   and type(scope.at(token, default: none)) != dictionary
 )
 
+// For the substitution step, swap each `get(D, x)` on a stored vector or
+// matrix for a temporary name holding the picked value, so the step shows the
+// number. Calls on other expressions stay as written.
+let stored-get-values(tokens, scope) = {
+  let output = ()
+  let index = 0
+  let counter = 0
+  while index < tokens.len() {
+    let token = tokens.at(index)
+    if token == "get" and tokens.at(index + 1, default: none) == "(" {
+      let depth = 1
+      let closing = index + 2
+      while closing < tokens.len() and depth > 0 {
+        if tokens.at(closing) == "(" { depth += 1 }
+        if tokens.at(closing) == ")" { depth -= 1 }
+        closing += 1
+      }
+      let args = if depth == 0 { split-top-level(tokens.slice(index + 2, closing - 1)) } else { () }
+      let target = args.at(0, default: ())
+      let stored = if target.len() == 1 { scope.at(target.first(), default: none) } else { none }
+      let item = if is-structure-result(stored) { get-item(stored, args.slice(1)) } else { none }
+      if type(item) == dictionary and "error" not in item and "value" in item {
+        let name = "mathonceget" + str(counter)
+        while name in scope or name in tokens {
+          counter += 1
+          name = "mathonceget" + str(counter)
+        }
+        scope.insert(name, item)
+        output.push(name)
+        index = closing
+        continue
+      }
+    }
+    output.push(token)
+    index += 1
+  }
+  (output, scope)
+}
+
 let expand-variables(tokens, scope, substitute-constants: false) = {
   if scope.len() == 0 { return (tokens, false) }
-  let selectors = selector-positions(tokens)
+  if uses-builtin-get(tokens, scope) {
+    (tokens, scope) = stored-get-values(tokens, scope)
+  }
+  let selectors = selector-positions(tokens, scope)
   let expanded = ()
   let changed = false
   for (index, token) in tokens.enumerate() {
@@ -5540,7 +5602,7 @@ let referenced-scope(tokens, scope) = {
 
 let missing-variables(tokens, scope, unloaded, aliases: (:)) = {
   let missing = ()
-  let selectors = selector-positions(tokens)
+  let selectors = selector-positions(tokens, scope)
   for (i, token) in tokens.enumerate() {
     if i in selectors { continue }
     if ((name-pattern in token)
@@ -6474,11 +6536,17 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
   }
 
   let written-tokens = expression-tokens
-  if "get" in expression-tokens {
+  if uses-builtin-get(expression-tokens, scope) {
     let resolved = resolve-get(calculate, expression-tokens, digits, scope, aliases, unloaded, strict-units)
     if type(resolved) == dictionary { return calculation-fail(resolved.error, soft: soft) }
     (expression-tokens, scope) = resolved
     scope = numeric-scope(scope)
+  }
+  if "get" in expression-tokens and "get" in scope {
+    // A variable named `get` multiplies a bracket after it, as other names do.
+    let name = "mathoncegetvalue"
+    expression-tokens = expression-tokens.map(token => if token == "get" { name } else { token })
+    scope.insert(name, scope.at("get"))
   }
   let result = parse(
     add-implicit-multiplication(expression-tokens),

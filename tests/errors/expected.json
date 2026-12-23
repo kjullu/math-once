@@ -84,5 +84,7 @@
   "shared-builder-initial-state.typ": "scope `factor` must be a number or calculate result",
   "approx-type.typ": "math-once calculation-builder: approx must be true, false, or auto",
   "ambiguous-percent-tolerance.typ": "with a percentage of another value is ambiguous",
-  "written-result.typ": "leave out the typed result after `=`"
+  "written-result.typ": "leave out the typed result after `=`",
+  "get-ambiguous-unit.typ": "ambiguous unit; specify `unit:`",
+  "get-unit-name.typ": "`D` is a unit name; use `#unload($D$)` before storing a vector in it"
 }
