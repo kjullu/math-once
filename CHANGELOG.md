@@ -1,7 +1,13 @@
 # Changelog
 
-## Vector and matrix lookup demo (based on 0.53.0)
+## 0.54.0
 
+- **Breaking**: `calculation-builder` now calculates equations that contain `%` or `‰`. Before, it always showed them as written. `delta = 0.1/2.9 dot 100 %` now ends in `= 3.4483 %`, `95 % "CI"` ends in `= 0.95 "CI"`, and CAS calls such as `simplify(25 % + x)` give an error. An equation that cannot be calculated, such as `R = 100 "ohm" ± 5 %` or one with an unset variable, is still shown as written unless it stores a value or asks for a unit or `result-only`. To show any other equation as written, use plain `$ ... $` or `#equation($ ... $)` instead of the builder. A `scope` or `initial-state` key can no longer be named `%` or `‰`.
+- **Breaking**: A result typed after a second `=` is no longer read as an output unit. `x = 5 "kg" = 5000 "g"` used to show `x = 5 kg = 1 5000 g`; it is now shown as written, and so are `eta = 80/100 = 80 %` and equations with several typed steps. With `:=`, `unit:`, `size:`, `result-only`, or `calculate`, a typed result is an error: remove it, or keep only the unit, as in `x := 5 "kg" = "g"`. Units such as `= 1/m`, `= m^2`, and `= 10^3 "J"` work as before.
+- `%` and `‰` are now real dimensionless units (0.01 and 0.001). `unit: $%$` shows a ratio as a percentage, so `abs(x - y) / y` with `unit: $%$` shows `3.4 %` without `* 100` or `text-unit("%")`. In Typst math, `"%"` works as a quoted unit too.
+- In a calculation, a percentage acts as a number: `12 % * 200 "J"` gives `24 J`, `799 * (1 + 25 %)` gives `998.75`, and `sin(50 %)` equals `sin(0.5)`, in degrees. The result stays a percentage when only percentages are added or subtracted, when a percentage is divided by a number, and when a number is multiplied by a written `100 %`. Use `unit: $%$` to ask for one in other cases.
+- `100 ± 5 %` is an error in `calculate`, because it can mean 5 % of 100 or 0.05. Write `100 * (1 ± 5 %)` for a relative tolerance.
+- Code that multiplies by 100 and uses `unit: $#text-unit("%")$` keeps working. That label is only text, so such a value is the number 25, not 0.25, and should not be combined with `%` values.
 - Added `get(D, x)`, `get(D, y)`, `get(D, z)` and `get(D, 1)` for vector components, and `get(M, 2, 1)` for matrix cells (row first). Indices start at 1. Lookups preserve units and precision. Import `get` for Typst math syntax if using selective imports.
 - Fixed vectors and matrices stored under an unloaded unit name being reported as not set. After `#unload($D$)` and `D := vec(5, 2, 0)`, using `D` (for example in `D - G`) failed with "`D` is not set", because only scalar values were told apart from the bare unload marker. Scalars were not affected.
 - Repeating `unload` or moving a unit alias again with `rename-unit` now preserves vectors and matrices stored under the original unit name.
@@ -11,17 +17,8 @@
 - A function or variable you name `get` replaces the built-in lookup, so `get(a_1, b_1) := a_1 * b_1` followed by `f(t) := get(2, t)` gives `f(5) = 10`, and a variable `get` multiplies a bracket after it, as in `get (2 + 1)`.
 - `get` on a J/Nm-type result such as `get(r_v × F_v, z)` now reports the same "ambiguous unit" error as `r_v × F_v`, instead of picking `kg*m^2/s^2`. Give `unit:` to choose one.
 - `get(D, x)` when `D` is still a unit name now says to use `#unload($D$)` first, instead of "get expects a vector or matrix".
-- Added the `tests/unload-structures.typ` regression fixture and `get` regression tests.
-
-## Percent unit demo (based on 0.53.0)
-
-- **Breaking**: `calculation-builder` now calculates equations that contain `%` or `‰`. Before, it always showed them as written. `delta = 0.1/2.9 dot 100 %` now ends in `= 3.4483 %`, `95 % "CI"` ends in `= 0.95 "CI"`, and CAS calls such as `simplify(25 % + x)` give an error. An equation that cannot be calculated, such as `R = 100 "ohm" ± 5 %` or one with an unset variable, is still shown as written unless it stores a value or asks for a unit or `result-only`. To show any other equation as written, use plain `$ ... $` or `#equation($ ... $)` instead of the builder. A `scope` or `initial-state` key can no longer be named `%` or `‰`.
-- **Breaking**: A result typed after a second `=` is no longer read as an output unit. `x = 5 "kg" = 5000 "g"` used to show `x = 5 kg = 1 5000 g`; it is now shown as written, and so are `eta = 80/100 = 80 %` and equations with several typed steps. With `:=`, `unit:`, `size:`, `result-only`, or `calculate`, a typed result is an error: remove it, or keep only the unit, as in `x := 5 "kg" = "g"`. Units such as `= 1/m`, `= m^2`, and `= 10^3 "J"` work as before.
-- `%` and `‰` are now real dimensionless units (0.01 and 0.001). `unit: $%$` shows a ratio as a percentage, so `abs(x - y) / y` with `unit: $%$` shows `3.4 %` without `* 100` or `text-unit("%")`. In Typst math, `"%"` works as a quoted unit too.
-- In a calculation, a percentage acts as a number: `12 % * 200 "J"` gives `24 J`, `799 * (1 + 25 %)` gives `998.75`, and `sin(50 %)` equals `sin(0.5)`, in degrees. The result stays a percentage when only percentages are added or subtracted, when a percentage is divided by a number, and when a number is multiplied by a written `100 %`. Use `unit: $%$` to ask for one in other cases.
-- `100 ± 5 %` is an error in `calculate`, because it can mean 5 % of 100 or 0.05. Write `100 * (1 ± 5 %)` for a relative tolerance.
-- Code that multiplies by 100 and uses `unit: $#text-unit("%")$` keeps working. That label is only text, so such a value is the number 25, not 0.25, and should not be combined with `%` values.
 - Added a regression fixture for percent and per-mille units and for typed results.
+- Added the `tests/unload-structures.typ` regression fixture and `get` regression tests.
 
 ## 0.53.0
 
