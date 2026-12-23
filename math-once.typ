@@ -1,4 +1,4 @@
-// Percent unit (0.53.0)
+// Vector and matrix lookup (0.53.0)
 // Reusable calculations with a unit-aware evaluator.
 
 #import "@preview/typcas:0.2.3": cas
@@ -3211,7 +3211,7 @@ let inverse-trigonometric-functions = ("asin", "acos", "atan")
 let inverse-trigonometric-aliases = ("arcsin", "arccos", "arctan")
 let inverse-trigonometric-names = inverse-trigonometric-functions + inverse-trigonometric-aliases
 let math-functions = trigonometric-functions + inverse-trigonometric-names + ("atan2", "sqrt", "root", "abs", "ln", "log") + rounding-functions
-let structure-functions = ("vec", "matrix", "mat")
+let structure-functions = ("vec", "matrix", "mat", "get")
 let source-functions = math-functions + cas-functions + structure-functions
 let text-unit-prefix = "⟦"
 let text-unit-suffix = "⟧"
@@ -3724,7 +3724,7 @@ let absolute-value-tokens(tokens) = {
   if depth == 0 { result } else { none }
 }
 
-let rendered-operator-names = cas-functions + inverse-trigonometric-names + ("atan2",)
+let rendered-operator-names = cas-functions + inverse-trigonometric-names + ("atan2", "get")
 let point-name-pattern = regex("^[A-Z]{2,}$")
 let plain-display-number-pattern = regex("^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)$")
 
@@ -4103,7 +4103,27 @@ let function-definition(source) = {
   )
 }
 
-let substitute-function(definition, arguments) = {
+// A function or variable the user named `get` replaces the built-in lookup.
+let uses-builtin-get(tokens, scope) = "get" in tokens and "get" not in scope
+
+// Selectors are literal labels, even when x, y or z is also a variable.
+let selector-positions(tokens, scope) = {
+  if not uses-builtin-get(tokens, scope) { return () }
+  let stack = ()
+  let positions = ()
+  for (i, token) in tokens.enumerate() {
+    if token == "(" {
+      stack.push(i > 0 and tokens.at(i - 1) == "get")
+    } else if token == ")" and stack.len() > 0 {
+      let _ = stack.pop()
+    } else if token == "," and stack.len() > 0 and stack.last() {
+      positions.push(i + 1)
+    }
+  }
+  positions
+}
+
+let substitute-function(definition, arguments, scope) = {
   if arguments.len() != definition.parameters.len() {
     return calculation-failure(
       "function `" + definition.name + "` expects " + str(definition.parameters.len())
@@ -4115,8 +4135,9 @@ let substitute-function(definition, arguments) = {
     substitutions.insert(parameter, argument)
   }
   let result = ()
-  for token in definition.body-tokens {
-    if token in substitutions {
+  let selectors = selector-positions(definition.body-tokens, scope)
+  for (i, token) in definition.body-tokens.enumerate() {
+    if token in substitutions and i not in selectors {
       result.push("(")
       result += substitutions.at(token)
       result.push(")")
@@ -4167,7 +4188,7 @@ let expand-function-calls(tokens, scope, stack: (), depth: 0) = {
         if (type(expanded-argument) == dictionary and "error" in expanded-argument) { return expanded-argument }
         expanded-arguments.push(expanded-argument.first())
       }
-      let expanded = substitute-function(definition, expanded-arguments)
+      let expanded = substitute-function(definition, expanded-arguments, scope)
       if (type(expanded) == dictionary and "error" in expanded) { return expanded }
       let nested = expand-function-calls(
         expanded,
@@ -4204,12 +4225,17 @@ let function-call-name(tokens, index) = {
 
 let is-vector-result(result) = type(result) == dictionary and result.at("vector", default: false)
 let is-matrix-result(result) = type(result) == dictionary and result.at("matrix", default: false)
+let is-unloaded(item) = type(item) == dictionary and item.at("unloaded", default: false) == true
+// A bare unload marker holds only marker keys. A value stored under an
+// unloaded name also carries `unloaded`, but has value keys too (scalars use
+// `si-value`, vectors and matrices use `vector`/`matrix` and their items).
+let is-unloaded-marker(item) = is-unloaded(item) and item.keys().all(key => key in ("unloaded", "renamed-unit"))
 let is-structure-result(result) = type(result) == dictionary and (result.at("vector", default: false) or result.at("matrix", default: false))
 
 let numeric-scope(scope) = {
   let result = (:)
   for (name, value) in scope {
-    let unloaded-marker = type(value) == dictionary and value.at("unloaded", default: false) and "si-value" not in value
+    let unloaded-marker = is-unloaded-marker(value)
     let unit-alias = type(value) == dictionary and value.at("unit-alias", default: false)
     let initial-state-marker = type(value) == dictionary and value.at("initial-state-marker", default: false)
     let stored-function = type(value) == dictionary and value.at("function", default: false)
@@ -4294,6 +4320,8 @@ let matrix-result(rows, source: none) = (
   source: source,
 )
 
+let intermediate-fallback-units = ("1/s", "m^2/s^2", "kg*m^2/s^2", "cd")
+
 // Intermediate values have no requested unit. When their dimension has several
 // names, such as J and Nm, store them in base SI units so later steps convert.
 let intermediate-calculation(calculate-fn, source, ..args) = {
@@ -4302,7 +4330,7 @@ let intermediate-calculation(calculate-fn, source, ..args) = {
   if ((type(result) == dictionary and "error" in result)
     and named.at("unit", default: none) == none
     and result.error.starts-with("ambiguous unit")) {
-    for fallback in ("1/s", "m^2/s^2", "kg*m^2/s^2", "cd") {
+    for fallback in intermediate-fallback-units {
       named.insert("unit", fallback)
       let retry = calculate-fn(source, ..named)
       if not (type(retry) == dictionary and "error" in retry) { return retry }
@@ -4645,7 +4673,12 @@ let evaluate-structure(calculate-fn, tokens, digits, scope, aliases, unloaded, s
 
   if tokens.len() == 1 {
     let stored = scope.at(tokens.first(), default: none)
-    if (type(stored) == dictionary and (stored.at("vector", default: false) or stored.at("matrix", default: false))) { return stored }
+    if is-structure-result(stored) {
+      // Unit reservations belong to the name, not the value being copied.
+      if "unloaded" in stored { let _ = stored.remove("unloaded") }
+      if "renamed-unit" in stored { let _ = stored.remove("renamed-unit") }
+      return stored
+    }
   }
 
   let operator-index = top-level-structure-operator(tokens)
@@ -4760,12 +4793,101 @@ let evaluate-structure(calculate-fn, tokens, digits, scope, aliases, unloaded, s
   none
 }
 
+// Keep type-specific selectors here. Return the original scalar result so
+// arithmetic uses its exact value, units and input precision.
+let get-item(value, selectors) = {
+  let index-of(selector, count) = {
+    if selector.len() != 1 { return none }
+    let label = selector.first()
+    if integer-pattern not in label or label.len() > str(count).len() { return none }
+    let n = int(label)
+    if n >= 1 and n <= count { n - 1 }
+  }
+  if value != none and value.at("vector", default: false) {
+    if selectors.len() != 1 { return calculation-failure("get expects one vector coordinate") }
+    let selector = selectors.first()
+    let axis = ("x", "y", "z").position(name => selector == (name,))
+    let index = if axis != none { axis } else { index-of(selector, value.components.len()) }
+    if index == none or index >= value.components.len() {
+      return calculation-failure("get expects an available vector coordinate (x, y, z or a 1-based index)")
+    }
+    return value.components.at(index)
+  }
+  if value != none and value.at("matrix", default: false) {
+    if selectors.len() != 2 { return calculation-failure("get expects a matrix row and column") }
+    let row = index-of(selectors.first(), value.rows.len())
+    let column = index-of(selectors.last(), value.rows.first().len())
+    if row == none or column == none {
+      return calculation-failure("get expects 1-based row and column indices within the matrix")
+    }
+    return value.rows.at(row).at(column)
+  }
+  calculation-failure("get expects a vector or matrix")
+}
+
+// Resolve inner calls first. Temporary names exist only in this calculation.
+let resolve-get(calculate-fn, tokens, digits, scope, aliases, unloaded, strict-units) = {
+  let output = ()
+  let stack = ()
+  let counter = 0
+  for token in tokens {
+    if token == "(" {
+      stack.push(if output.last(default: none) == "get" { output.len() - 1 })
+    } else if token == ")" and stack.len() > 0 {
+      let start = stack.pop()
+      if start != none {
+        let args = split-top-level(output.slice(start + 2))
+        let value = evaluate-structure(
+          calculate-fn, args.first(), digits, scope, aliases, unloaded,
+          strict-units: strict-units, implicit: true, final: false,
+        )
+        if value != none and "error" in value { return value }
+        let target = args.first()
+        if (not is-structure-result(value) and target.len() == 1
+          and target.first() not in scope and resolve-unit(target.first()) != none) {
+          let name = target.first()
+          return calculation-failure(
+            "`" + name + "` is a unit name; use `#unload($" + name + "$)` before storing a vector in it",
+          )
+        }
+        let item = get-item(value, args.slice(1))
+        if "error" in item { return item }
+        // A base SI unit chosen only because J and Nm were both possible is no
+        // answer to that ambiguity: drop it so the final result reports it.
+        if (ambiguous-unit(item.at("dimensions", default: none)) != none
+          and item.at("unit-source", default: item.at("unit", default: none)) in intermediate-fallback-units) {
+          item.insert("unit", none)
+          if "unit-source" in item { let _ = item.remove("unit-source") }
+        }
+        let name = "mathonceget" + str(counter)
+        while name in scope or name in tokens {
+          counter += 1
+          name = "mathonceget" + str(counter)
+        }
+        scope.insert(name, item)
+        output = output.slice(0, start)
+        output.push(name)
+        continue
+      }
+    }
+    output.push(token)
+  }
+  if stack.any(start => start != none) { return calculation-failure("missing closing parenthesis in get") }
+  (output, scope)
+}
+
 let paired-sign-branches(tokens) = (
   tokens.map(token => if token == "±" { "+" } else if token == "∓" { "-" } else { token }),
   tokens.map(token => if token == "±" { "-" } else if token == "∓" { "+" } else { token }),
 )
 
 let calculate-expanded(calculate-fn, tokens, digits, scope, unit, size, block, unloaded, aliases, strict-units: false, render: true) = {
+  let written = tokens
+  if uses-builtin-get(tokens, scope) {
+    let resolved = resolve-get(calculate-fn, tokens, digits, scope, aliases, unloaded, strict-units)
+    if type(resolved) == dictionary { return resolved }
+    (tokens, scope) = resolved
+  }
   let result = evaluate-structure(
     calculate-fn,
     tokens,
@@ -4780,7 +4902,7 @@ let calculate-expanded(calculate-fn, tokens, digits, scope, unit, size, block, u
   )
   if result == none {
     return calculate-fn(
-      tokens.join(" "),
+      written.join(" "),
       digits: digits,
       scope: numeric-scope(scope),
       unit: unit,
@@ -5016,19 +5138,62 @@ let kept-constant(token, scope, substitute-constants) = (
   and type(scope.at(token, default: none)) != dictionary
 )
 
+// For the substitution step, swap each `get(D, x)` on a stored vector or
+// matrix for a temporary name holding the picked value, so the step shows the
+// number. Calls on other expressions stay as written.
+let stored-get-values(tokens, scope) = {
+  let output = ()
+  let index = 0
+  let counter = 0
+  while index < tokens.len() {
+    let token = tokens.at(index)
+    if token == "get" and tokens.at(index + 1, default: none) == "(" {
+      let depth = 1
+      let closing = index + 2
+      while closing < tokens.len() and depth > 0 {
+        if tokens.at(closing) == "(" { depth += 1 }
+        if tokens.at(closing) == ")" { depth -= 1 }
+        closing += 1
+      }
+      let args = if depth == 0 { split-top-level(tokens.slice(index + 2, closing - 1)) } else { () }
+      let target = args.at(0, default: ())
+      let stored = if target.len() == 1 { scope.at(target.first(), default: none) } else { none }
+      let item = if is-structure-result(stored) { get-item(stored, args.slice(1)) } else { none }
+      if type(item) == dictionary and "error" not in item and "value" in item {
+        let name = "mathonceget" + str(counter)
+        while name in scope or name in tokens {
+          counter += 1
+          name = "mathonceget" + str(counter)
+        }
+        scope.insert(name, item)
+        output.push(name)
+        index = closing
+        continue
+      }
+    }
+    output.push(token)
+    index += 1
+  }
+  (output, scope)
+}
+
 let expand-variables(tokens, scope, substitute-constants: false) = {
   if scope.len() == 0 { return (tokens, false) }
+  if uses-builtin-get(tokens, scope) {
+    (tokens, scope) = stored-get-values(tokens, scope)
+  }
+  let selectors = selector-positions(tokens, scope)
   let expanded = ()
   let changed = false
   for (index, token) in tokens.enumerate() {
-    if token not in scope or name-pattern not in token {
+    if index in selectors or token not in scope or name-pattern not in token {
       expanded.push(token)
       continue
     }
     let item = scope.at(token)
     if (not kept-constant(token, scope, substitute-constants)
       and not (type(item) == dictionary and (
-        (item.at("unloaded", default: false) and "si-value" not in item)
+        is-unloaded-marker(item)
         or item.at("unit-alias", default: false)
         or item.at("symbolic", default: false)
         or item.at("vector", default: false)
@@ -5083,8 +5248,6 @@ let expand-variables(tokens, scope, substitute-constants: false) = {
   (expanded, changed)
 }
 
-let is-unloaded(item) = type(item) == dictionary and item.at("unloaded", default: false) == true
-let is-unloaded-marker(item) = is-unloaded(item) and "si-value" not in item
 let is-unit-alias(item) = type(item) == dictionary and item.at("unit-alias", default: false)
 let is-stored-function(item) = type(item) == dictionary and item.at("function", default: false)
 let is-symbolic-result(item) = type(item) == dictionary and item.at("symbolic", default: false)
@@ -5439,7 +5602,9 @@ let referenced-scope(tokens, scope) = {
 
 let missing-variables(tokens, scope, unloaded, aliases: (:)) = {
   let missing = ()
-  for token in tokens {
+  let selectors = selector-positions(tokens, scope)
+  for (i, token) in tokens.enumerate() {
+    if i in selectors { continue }
     if ((name-pattern in token)
       and token not in source-functions
       and token != "to"
@@ -5456,7 +5621,7 @@ let normalize-scope(scope) = {
   let normalized = (:)
   for (name, item) in scope {
     if type(item) == dictionary and (
-      (item.at("unloaded", default: false) == true and "si-value" not in item)
+      is-unloaded-marker(item)
       or item.at("unit-alias", default: false)
       or item.at("initial-state-marker", default: false)
       or item.at("function", default: false)
@@ -6370,6 +6535,19 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
     return result
   }
 
+  let written-tokens = expression-tokens
+  if uses-builtin-get(expression-tokens, scope) {
+    let resolved = resolve-get(calculate, expression-tokens, digits, scope, aliases, unloaded, strict-units)
+    if type(resolved) == dictionary { return calculation-fail(resolved.error, soft: soft) }
+    (expression-tokens, scope) = resolved
+    scope = numeric-scope(scope)
+  }
+  if "get" in expression-tokens and "get" in scope {
+    // A variable named `get` multiplies a bracket after it, as other names do.
+    let name = "mathoncegetvalue"
+    expression-tokens = expression-tokens.map(token => if token == "get" { name } else { token })
+    scope.insert(name, scope.at("get"))
+  }
   let result = parse(
     add-implicit-multiplication(expression-tokens),
     scope: scope,
@@ -6515,7 +6693,7 @@ let calculate(source, digits: 4, scope: (:), unit: none, size: none, block: true
     let sign = if approx == false { math.eq } else {
       result-sign(approx, displayed-number-rounded(value, exact: exact, digits: digits, significant-digits: significant))
     }
-    let display-body = render-tokens(expression-tokens, scope: scope, aliases: aliases) + h(0.25em) + sign + h(0.25em)
+    let display-body = render-tokens(written-tokens, scope: scope, aliases: aliases) + h(0.25em) + sign + h(0.25em)
     if output-unit != none {
       let output-tokens = if target-tokens != none { target-tokens } else { tokenize(output-unit) }
       if scientific-output {
@@ -7530,6 +7708,9 @@ let reset-unit-aliases(..names, key: "math-once-calculation") = {
   }
 }
 
+// Both unload and rename-unit can revisit a name that now holds a value.
+let unit-name-value(item) = type(item) == dictionary and ("si-value" in item or is-structure-result(item))
+
 /// Temporarily make unit names available as builder variable names.
 let unload(..names, key: "math-once-calculation") = {
   let key-error = _key-option-error(key)
@@ -7546,7 +7727,7 @@ let unload(..names, key: "math-once-calculation") = {
           old.insert(name, (unloaded: true))
         } else if resolve-unit(name) == none {
           continue
-        } else if name in old and type(old.at(name)) == dictionary and "si-value" in old.at(name) {
+        } else if unit-name-value(old.at(name, default: none)) {
           let value = old.at(name)
           value.insert("unloaded", true)
           old.insert(name, value)
@@ -7588,7 +7769,7 @@ let rename-unit(from, to, key: "math-once-calculation") = {
     let (aliases, original, error) = rename-info(old)
     if error != none { return old }
     if from in aliases { let _ = old.remove(from) }
-    if original in old and type(old.at(original)) == dictionary and "si-value" in old.at(original) {
+    if unit-name-value(old.at(original, default: none)) {
       let value = old.at(original)
       value.insert("unloaded", true)
       value.insert("renamed-unit", true)
@@ -7980,3 +8161,7 @@ let rename-unit(from, to, key: "math-once-calculation") = {
   ..names,
   key: key,
 )
+
+/// Use get(v, x), get(v, 1) or get(M, row, column) in math-once equations.
+/// Numeric indices start at 1. Vector labels x, y and z are literal axes.
+#let get = math.op("get")

@@ -1,4 +1,6 @@
 {
+  "get-matrix-index.typ": "get expects 1-based row and column indices within the matrix",
+  "get-vector-index.typ": "get expects an available vector coordinate",
   "builder-unit-false.typ": "math-once calculation-builder: `unit:` selects an output unit, such as `unit: $m$`, and cannot be a boolean; to hide the unit, use `show-unit: false` instead of `unit: false`",
   "builder-unit-true.typ": "math-once calculation-builder: `unit:` selects an output unit, such as `unit: $m$`, and cannot be a boolean; to hide the unit, use `show-unit: false` instead of `unit: true`",
   "ambiguous-dose.typ": "math-once calculate: ambiguous unit; specify `unit:` as `$Gy$`, `$Sv$`, or `$m^2/s^2$`",
@@ -82,5 +84,7 @@
   "shared-builder-initial-state.typ": "scope `factor` must be a number or calculate result",
   "approx-type.typ": "math-once calculation-builder: approx must be true, false, or auto",
   "ambiguous-percent-tolerance.typ": "with a percentage of another value is ambiguous",
-  "written-result.typ": "leave out the typed result after `=`"
+  "written-result.typ": "leave out the typed result after `=`",
+  "get-ambiguous-unit.typ": "ambiguous unit; specify `unit:`",
+  "get-unit-name.typ": "`D` is a unit name; use `#unload($D$)` before storing a vector in it"
 }

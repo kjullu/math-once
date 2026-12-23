@@ -1,5 +1,18 @@
 # Changelog
 
+## Vector and matrix lookup demo (based on 0.53.0)
+
+- Added `get(D, x)`, `get(D, y)`, `get(D, z)` and `get(D, 1)` for vector components, and `get(M, 2, 1)` for matrix cells (row first). Indices start at 1. Lookups preserve units and precision. Import `get` for Typst math syntax if using selective imports.
+- Fixed vectors and matrices stored under an unloaded unit name being reported as not set. After `#unload($D$)` and `D := vec(5, 2, 0)`, using `D` (for example in `D - G`) failed with "`D` is not set", because only scalar values were told apart from the bare unload marker. Scalars were not affected.
+- Repeating `unload` or moving a unit alias again with `rename-unit` now preserves vectors and matrices stored under the original unit name.
+- Fixed `get()` in `calculate` when `scope` contains stored vectors or matrices.
+- Fixed `restore-units()` deleting ordinary variables that held copies of vectors or matrices from unloaded names.
+- The substitution step shows the picked number: `k + get(D, x)` shows `= 3 + 5 = 8` instead of repeating `get(D, x)`. A `get` on an expression such as `get(r_v × F_v, z)` is still shown as written.
+- A function or variable you name `get` replaces the built-in lookup, so `get(a_1, b_1) := a_1 * b_1` followed by `f(t) := get(2, t)` gives `f(5) = 10`, and a variable `get` multiplies a bracket after it, as in `get (2 + 1)`.
+- `get` on a J/Nm-type result such as `get(r_v × F_v, z)` now reports the same "ambiguous unit" error as `r_v × F_v`, instead of picking `kg*m^2/s^2`. Give `unit:` to choose one.
+- `get(D, x)` when `D` is still a unit name now says to use `#unload($D$)` first, instead of "get expects a vector or matrix".
+- Added the `tests/unload-structures.typ` regression fixture and `get` regression tests.
+
 ## Percent unit demo (based on 0.53.0)
 
 - **Breaking**: `calculation-builder` now calculates equations that contain `%` or `‰`. Before, it always showed them as written. `delta = 0.1/2.9 dot 100 %` now ends in `= 3.4483 %`, `95 % "CI"` ends in `= 0.95 "CI"`, and CAS calls such as `simplify(25 % + x)` give an error. An equation that cannot be calculated, such as `R = 100 "ohm" ± 5 %` or one with an unset variable, is still shown as written unless it stores a value or asks for a unit or `result-only`. To show any other equation as written, use plain `$ ... $` or `#equation($ ... $)` instead of the builder. A `scope` or `initial-state` key can no longer be named `%` or `‰`.
