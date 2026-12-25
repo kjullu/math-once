@@ -1,21 +1,14 @@
 # Supported units
 
-This page lists every named unit and alias supported by `calculate` and
-`calculation-builder`. Unit names are case-sensitive.
+Every named unit and alias supported by `calculate` and `calculation-builder`. Unit names are case-sensitive. See [Units and prefixes](units.md) for conversion rules, `%`/`‰`, custom units, `unload`, and `rename-unit`.
 
 ## Prefixes
 
-Supported SI prefixes: `Q`, `R`, `Y`, `Z`, `E`, `P`, `T`, `G`, `M`,
-`k`, `h`, `da`, `d`, `c`, `m`, `µ`/`μ`/`u`, `n`, `p`, `f`, `a`,
-`z`, `y`, `r`, and `q`.
+Supported SI prefixes: `Q`, `R`, `Y`, `Z`, `E`, `P`, `T`, `G`, `M`, `k`, `h`, `da`, `d`, `c`, `m`, `µ`/`μ`/`u`, `n`, `p`, `f`, `a`, `z`, `y`, `r`, and `q`.
 
-Bits and bytes also support binary prefixes: `Ki`, `Mi`, `Gi`, `Ti`,
-`Pi`, `Ei`, `Zi`, `Yi`, `Ri`, and `Qi`.
+Bits and bytes also support binary prefixes: `Ki`, `Mi`, `Gi`, `Ti`, `Pi`, `Ei`, `Zi`, `Yi`, `Ri`, and `Qi`.
 
-Prefixes combine with supported prefixable units, so forms such as
-`nm`, `kPa`, `MHz`, `mV`, `kWh`, `MB`, and `GiB` do not need separate
-entries below. Products, quotients, and integer powers such as `m/s`,
-`kg/m^3`, and `N*m` are also supported.
+Prefixes combine with prefixable units, so forms such as `nm`, `kPa`, `MHz`, `mV`, `kWh`, `MB`, and `GiB` do not need separate entries below. Products, quotients, and integer powers such as `m/s`, `kg/m^3`, and `N*m` are also supported.
 
 ## math-once additions
 
@@ -27,13 +20,11 @@ entries below. Products, quotients, and integer powers such as `m/s`,
 | Watt-hour | `Wh` |
 | Percent, per mille | `%`, `‰` |
 
-`t`, `tonne`, and `ton` all mean a metric tonne. Use `h`, `hr`, `hrs`, or
-`hour` for hours.
+`t`, `tonne`, and `ton` all mean a metric tonne. Use `h`, `hr`, `hrs`, or `hour` for hours.
 
 ## Qalculate-compatible catalog
 
-The table contains 244 supported Qalculate unit groups and
-all of their usable listed aliases.
+The catalog mirrors 244 of the 246 unit groups shipped by Qalculate 5.10, with all usable listed aliases. `qalc` is not a runtime dependency.
 
 | Unit group | Accepted names |
 | --- | --- |
@@ -282,9 +273,4 @@ all of their usable listed aliases.
 | year | `year`, `a_j`, `yr`, `annus` |
 | zentner | `zentner` |
 
-## Unsupported qalc units
-
-`dBW`, `dBm` are logarithmic power-level
-transforms rather than fixed linear or affine units, so they are not
-supported. Currencies and context-dependent conversions are also outside
-the static unit system.
+See [Temperatures and limitations](units.md#temperatures-and-limitations) for unsupported units such as `dBW`, `dBm`, and currencies.

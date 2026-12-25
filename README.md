@@ -1,125 +1,61 @@
 # math-once
 
-Write a calculation once, show the equation, and reuse its exact result.
-`math-once` is a Typst calculator with physical units, automatic conversion,
-stateful equation variables, and symbolic calculations through
-[typCAS](https://github.com/sihooleebd/typCAS).
+Write a calculation once in Typst, show the equation, and reuse its exact result in later steps. math-once handles physical units, unit conversion, stored variables, vectors, matrices, and symbolic algebra through [typCAS](https://github.com/sihooleebd/typCAS).
 
-Results show 4 decimal places by default. With `calculation-builder(digits: auto)`, results keep as many significant figures as the least precise input; add `auto-digits: "decimal"` to count decimal places instead. See [rounding options](doc/calculation-builder.md#auto-digits).
-
-Unknown quoted unit names also work as opaque custom units. They support
-ordinary arithmetic with matching custom units, without physical conversion.
+Copy [`math-once.typ`](math-once.typ) into your project or upload it to the Typst web app, then compile this example. Typst downloads and caches `@preview/typcas:0.2.3` on first use. See [third-party notices](THIRD-PARTY.md).
 
 ```typ
-#import "math-once.typ": calculation-builder, text-unit
+#import "math-once.typ": calculation-builder
 
 #let eq = calculation-builder(digits: 2)
 
-#eq($ v := 902 / 3.6 $)
-// v = 902/3.6 = 250.56
+#eq($ v := (100 "km") / (3 "h") $)
+// v = (100 km)/(3 h) = 9.26 m/s
 
-#eq($ v * 2 $)
-// v ⋅ 2 = 250.56 ⋅ 2 = 501.11
+#eq($ x := v * 3 "h" $, unit: "km")
+// x = v ⋅ 3 h = 9.26 m/s ⋅ 3 h = 100 km
 
-#eq($ 2 pi $)
-// 2π = 2 ⋅ 3.141592653589793 = 6.28
-
-#eq($ floor(3.7) $)
-// floor(3.7) = 3
-
-#eq($ x := |1 - 4| $)
-// x = |1 - 4| = 3
-
-#eq($ 10 plus.minus 2 $)
-// 10 ± 2 = 12 ∨ 8
-
-#eq($ arrow(v) := vec(1, 2) $)
-#eq($ X := mat(1, 2; 3, 4) $)
-#eq($ X arrow(v) $)
-// Xv⃗ = vec(5, 11)
-
-Conclusion: #eq($v$, result-only: true)
-// Conclusion: 250.56
-
-It takes #eq($1.394 s$, result-only: true, show-unit: false) seconds.
-// show-unit avoids output such as "1.39 s seconds"
-
-#eq($ "distance" := 0.5 "mm" $)
-#eq($ 1 / "distance" $, unit: $#text-unit("lines") / m $)
-// 1/distance = 1/(0.5 mm) = 2000 lines/m
-
-// Use raw backticks for CAS input. Plain $...$ only works when
-// multi-letter names are quoted.
-#eq(` f := simplify(x^2 + 2*x + 1) `)
-#eq(` df := diff(f, x) `)
-// df = diff(f, x) = 2x + 2
-
-// Raw input has no $...$ layout metadata. Override its centered default when
-// a normal CAS result should appear inline:
-Inline derivative: #eq(`diff(f, x)`, block: false)
-
-// Alternatively, quote multi-letter variables and CAS operations in $...$:
-#eq($ "identity" := "simplify"(sin(x)^2 + cos(x)^2) $)
+Total distance: #eq($x$, result-only: true).
+// Total distance: 100 km.
 ```
 
-## Acknowledgements and alternatives
-
-- [Qalculate!](https://github.com/Qalculate/libqalculate) is a powerful
-  calculator. Its unit handling *inspired* math-once. (Terminal and GUI tool)
-- [eqrun](https://github.com/snlxnet/eqrun) is a well-designed calculator for
-  Typst and the original inspiration for this project. (Typst plugin)
-- [typCAS](https://github.com/sihooleebd/typCAS) provides the symbolic algebra used by math-once. (Typst package)
+Typing the displayed `9.26 m/s` back in would give `100.01 km`. Storing `v` keeps the unrounded value and its unit for every later equation.
 
 ## Install
 
-Copy [`math-once.typ`](math-once.typ) into your project and import its functions:
+From a copied `math-once.typ` file:
 
 ```typ
 #import "math-once.typ": *
 ```
 
-When installed as a local Typst package, use:
+From a local Typst package installation:
 
 ```typ
 #import "@local/math-once:0.54.0": *
 ```
 
-> `*` imports all exported names. You can instead list only the [functions](doc/README.md#functions) you need, for example `#import "math-once.typ": calculation-builder`.
-
-The package is implemented entirely in Typst. Symbolic builder operations use
-the pinned `@preview/typcas:0.2.3` dependency, which Typst downloads and caches
-through the normal package system. See [third-party notices](THIRD-PARTY.md).
-
-Common calculation mistakes passed through `calculation-builder` are shown as
-centered red messages in the document instead of stopping compilation. Direct
-`calculate(...)` calls still panic, making failures observable in Typst code.
-Set `strict: true` on a calculation builder when its calculation errors should stop compilation, such as in CI. Set `strict-units: true` on `calculate` or a builder to reject unknown quoted units instead of treating them as opaque custom units.
-
-Git release archives contain `examples/all-functions.typ`, `CHANGELOG.md`, the complete test suite, and the unit-audit tools linked from this README. A registry submission should use the complete repository tree so those relative links remain valid.
+`*` imports every public function. You can import only the names you need instead, for example `#import "math-once.typ": calculation-builder`.
 
 ## Documentation
 
-Start with [`calculate`](doc/calculate.md) for one unit-aware expression, or [`calculation-builder`](doc/calculation-builder.md) to store variables and show substitutions across equations.
+Start with [`calculation-builder`](doc/calculation-builder.md) to store variables across equations, or [`calculate`](doc/calculate.md) for a single unit-aware expression.
 
-- [Documentation overview](doc/README.md)
-- [Symbolic calculations](doc/symbolic-calculations.md)
-- [Reset all state or selected categories](doc/reset.md)
-- [Units and prefixes](doc/units.md), including `text-unit` for display labels
-- Advanced unit management: [`unload`](doc/unload.md) and [`rename-unit`](doc/rename-unit.md)
-- Equation layout: [`number-labelled-equations`](doc/number-labelled-equations.md), [`equation`](doc/equation.md), and [`equation-outline`](doc/equation-outline.md)
-- [Advanced helpers](doc/README.md#advanced-helpers), including Typst-code evaluation
+- [Full documentation index](doc/README.md) for all guides (syntax, rounding, units, vectors and matrices, symbolic CAS, resets, and numbering)
+- [Supported units](doc/supported-units.md) for the full 244-group unit catalog
+- [`examples/all-functions.typ`](examples/all-functions.typ) for a compilable tour of the public API
+- [`CHANGELOG.md`](CHANGELOG.md) for version changes when upgrading
 
-A compilable example covering the complete public API is available in
-[`examples/all-functions.typ`](examples/all-functions.typ).
+## Acknowledgements and alternatives
 
-You can find all the supported units [here](doc/supported-units.md)
-
-See the [changelog](CHANGELOG.md) when upgrading.
+- [Qalculate!](https://github.com/Qalculate/libqalculate) is a terminal and GUI calculator whose unit handling inspired math-once.
+- [eqrun](https://github.com/snlxnet/eqrun) is a Typst calculator plugin and the original inspiration for this project.
+- [typCAS](https://github.com/sihooleebd/typCAS) is the Typst package that handles symbolic algebra in math-once.
 
 ## Why is it called `math-once`?
 
-The project started as `typst-math`, which is still the name of my local folder. Codex later used `math-once` as the heading in an early README. The name probably came from my original request: make something like [eqrun](https://github.com/snlxnet/eqrun), but let me save variables so I only have to do the calculation once. The name stuck, partly because `github.com/kjullu/math-once` is now in my browser autocomplete and I still do not have a better one.
+The project started as `typst-math`, which is still the name of my local folder. Codex later used `math-once` as the heading in an early README. The name probably came from my original request to make something like [eqrun](https://github.com/snlxnet/eqrun) where I can save variables and only do each calculation once. The name stuck, partly because `github.com/kjullu/math-once` is now in my browser autocomplete and I still do not have a better one.
 
 ## License
 
-MIT
+[MIT](LICENSE)
