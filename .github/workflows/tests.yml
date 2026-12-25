@@ -45,3 +45,17 @@ jobs:
           path: build/pdf-review/
           if-no-files-found: ignore
           retention-days: 14
+
+  wasm:
+    name: Embedded engine matches engine/ source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Rebuild the engine and compare with math-once.typ
+        run: nix-shell engine/shell.nix --run 'python3 tools/build-wasm.py --check'

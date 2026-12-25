@@ -1,5 +1,23 @@
 # Changelog
 
+## WebAssembly calculation engine demo (based on 0.54.0)
+
+- **Breaking**: `math-once.typ` no longer re-exports `cas`, because `@preview/typcas:0.2.3` is now loaded only when a document runs a symbolic CAS call. A document that imported `cas` from `math-once.typ` must import it from typCAS instead: `#import "@preview/typcas:0.2.3": cas`.
+- Calculations now run in a Rust engine compiled to WebAssembly (`engine/`) instead of in Typst code. The engine is embedded in `math-once.typ`, so it is still one file to copy, with no separate `.wasm` file. Edit `engine/` and run `nix-shell engine/shell.nix --run 'python3 tools/build-wasm.py'` to regenerate `math-once.typ`; do not edit `math-once.typ` by hand.
+- Builder equations between two `#reset()` calls are evaluated in one WebAssembly call. All PDF outputs are byte-identical to 0.54.0. A generated document with 1000 calculations needs about 2.9x fewer CPU instructions to compile (3.1 instead of 9.1 billion), and math-once's own share drops about 4.5x. Importing math-once costs about 2.4x less.
+- Math input is read by the engine from Typst's own `cbor.encode` of the equation instead of being walked element by element in Typst code, which roughly halves that step. Equations the engine does not handle this way, such as ones that cause an error, still go through the Typst code, so error messages are unchanged.
+- The engine uses a per-call bump allocator: memory is handed out by moving a pointer and released all at once when the next call starts.
+- `^` now rounds like 0.54.0. The engine used repeated multiplication for whole-number exponents, so ``calculate(`0.15^3`, digits: 5)`` showed `0.00338` instead of `0.00337`; it now uses the same branches as Typst's `calc.pow`.
+- A `decimal` in `scope` or `initial-state` keeps its written digits again, so `decimal("1.20")` with `digits: auto` shows `1.20` and counts two decimal places, as in 0.54.0. Builder snapshots return it as a `decimal`.
+- A result that rounds to zero keeps its sign, as with Typst's `calc.round`: ``calculate(`-0.4`, digits: 0).value`` is `-0.0` again.
+- A `log` operator whose text has a label, such as `$#math.op([#[log]<l>])_2 8$`, is read as `log` again.
+- Very deeply nested input, such as 2000 nested parentheses, now gives "the expression is nested too deeply" instead of crashing the WebAssembly engine. 0.54.0 stopped at much smaller depths with Typst's "maximum function call depth exceeded", Math input nested between about 40 and 150 levels now works where 0.54.0 failed.
+- Dividing a custom unit by itself, as in `2 "apples" / (1 "apples")`, now gives a plain number. 0.54.0 failed with "cannot join integer with dictionary".
+- Known differences from 0.54.0 that do not change any test PDF: `sin`, `cos`, `ln`, `root` and non-integer powers can differ in the last bit of `.exact`, because the engine has its own math library instead of the system one; `.dimensions` holds integers where 0.54.0 sometimes held floats (`1` instead of `1.0`); `.display` of a function call has one more nested `sequence`; and a zero in the output unit (`unit: $0/s$`) gives "the result is too large to calculate" instead of Typst's "cannot divide by zero".
+- Added 27 test fixtures and 11 error fixtures. Each PDF fixture was checked to be byte-identical to the 0.54.0 output.
+- The engine includes everything from 0.52.1 to 0.54.0: compound SI denominators, `%` and `‰` units, typed results, `get()` lookups, unloaded vectors and matrices, and `digits: auto` counting significant figures by default.
+- Added `tools/build-wasm.py`, whose `--check` option verifies that `math-once.typ` matches a fresh build. `engine/shell.nix` pins the Rust and binaryen versions so the build is byte-for-byte reproducible, and CI now runs `--check` with it, so an edit to `engine/` without a rebuild fails CI. `tools/generate-symbol-catalog.py` now also writes `engine/src/symbols_data.rs`. Added Rust unit tests and single-file tests in `tools/tests/test_single_file_wasm.py`.
+
 ## 0.54.0
 
 - **Breaking**: `calculation-builder` now calculates equations that contain `%` or `‰`. Before, it always showed them as written. `delta = 0.1/2.9 dot 100 %` now ends in `= 3.4483 %`, `95 % "CI"` ends in `= 0.95 "CI"`, and CAS calls such as `simplify(25 % + x)` give an error. An equation that cannot be calculated, such as `R = 100 "ohm" ± 5 %` or one with an unset variable, is still shown as written unless it stores a value or asks for a unit or `result-only`. To show any other equation as written, use plain `$ ... $` or `#equation($ ... $)` instead of the builder. A `scope` or `initial-state` key can no longer be named `%` or `‰`.
@@ -31,6 +49,7 @@
 - Automatic SI units now put a denominator with several factors in parentheses. A molar heat capacity such as `R := 8.314 J/("mol" dot K)` used to show its SI form as `m^2 kg/s^2 K mol`, which reads as `K mol` in the numerator. It now shows `m^2 kg/(s^2 K mol)`, and conversion error messages use the same form.
 - A requested `unit:` keeps a space between factors when writing them together would name a different unit. Before, `unit: "1/(m s)"` was stored as `1/(ms)`, so reusing the value read it as reciprocal milliseconds and was off by a factor of 1000, and `m^3/(kg s^2)` failed on the unknown unit `kgs`. Factors whose joined name means the same product, such as `N m` as `Nm`, are still written together, except next to a power (`kN m^2`), after a division (`/W h`), or when one of the names is a renamed unit.
 - Added a regression fixture for compound SI denominators and for reusing an automatic unit as `unit:`.
+||||||| e1df111
 
 ## 0.52.0
 

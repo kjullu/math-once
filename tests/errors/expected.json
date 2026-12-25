@@ -86,5 +86,16 @@
   "ambiguous-percent-tolerance.typ": "with a percentage of another value is ambiguous",
   "written-result.typ": "leave out the typed result after `=`",
   "get-ambiguous-unit.typ": "ambiguous unit; specify `unit:`",
-  "get-unit-name.typ": "`D` is a unit name; use `#unload($D$)` before storing a vector in it"
+  "get-unit-name.typ": "`D` is a unit name; use `#unload($D$)` before storing a vector in it",
+  "absolute-temperature-sum.typ": "math-once calculate: absolute affine temperatures cannot be added",
+  "arcsin-domain.typ": "math-once calculate: `arcsin` requires a value from -1 to 1",
+  "deeply-nested-expression.typ": "math-once calculate: the expression is nested too deeply",
+  "fractional-unit-power.typ": "math-once calculate: a unit may only be raised to an integer power",
+  "matrix-shape-mismatch.typ": "math-once calculation-builder: left matrix columns must match right matrix rows",
+  "opaque-to-opaque-conversion.typ": "math-once calculate: cannot convert custom unit `apples` to dimensions `1`",
+  "sqrt-negative.typ": "math-once calculate: an even root of a negative number is not real",
+  "strict-get-index.typ": "math-once calculation-builder: get expects an available vector coordinate (x, y, z or a 1-based index)",
+  "strict-unit-name-variable.typ": "math-once calculation-builder: `m` is a unit name and cannot be used as a variable",
+  "vector-length-mismatch.typ": "math-once calculation-builder: vectors must have the same number of components",
+  "vector-plus-scalar.typ": "math-once calculation-builder: `+` requires two vectors or two matrices of the same kind"
 }

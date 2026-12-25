@@ -1,0 +1,23 @@
+// Nested built-in functions mixing roots, trig, logs, rounding and abs.
+#import "../math-once.typ": calculate, calculation-builder
+#set page(width: 320pt, height: auto, margin: 12pt)
+
+#let eq = calculation-builder(key: "nested-functions", digits: 4, block: true)
+#eq($sqrt(sqrt(16))$)
+#eq($root(3, sqrt(64))$)
+#eq($sin(arcsin(0.5))$)
+#eq($cos(pi / 3) + sin(pi / 6)$)
+#eq($ln(e^3)$)
+#eq($log(sqrt(1000))$)
+#eq($floor(sqrt(10)) + ceil(ln(10))$)
+#eq($round(abs(-2.567) dot 10) / 10$)
+#eq($sqrt(abs(sin(-pi/2)))$)
+#eq($exp(ln(2) + ln(3))$)
+#eq($tan(arctan(1)) dot 4$)
+#eq($sqrt(3^2 + 4^2)$)
+#eq($x := 2$)
+#eq($sqrt(x^2 + sqrt(x^4))$)
+#eq($ln(sqrt(e^x))$)
+#eq($sqrt(4 m^2)$)
+#eq($sqrt(9 "cm"^2) + 1 "mm"$, unit: $"mm"$)
+#assert(calc.abs(calculate(`sqrt(sqrt(16))`).exact - 2) < 1e-12)

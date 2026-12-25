@@ -1,0 +1,20 @@
+// Selective resets interleaved with unload, functions and variables in one builder.
+#import "../math-once.typ": calculation-builder, reset, unload
+#set page(width: 320pt, height: auto, margin: 12pt)
+
+#let eq = calculation-builder(key: "reset-and-unload-mix", digits: 2, block: true)
+#unload($h$, $d$, key: "reset-and-unload-mix")
+#eq($h := 5$)
+#eq($d := 2 h$)
+#eq($f(x) := x^2 + d$)
+#eq($f(3)$)
+#reset(variables: true, key: "reset-and-unload-mix")
+#eq($h := 7$)
+#eq($f(1)$)
+#reset(functions: true, key: "reset-and-unload-mix")
+#eq($h + 1$)
+#reset(units: true, key: "reset-and-unload-mix")
+#eq($2 h$, unit: $"min"$)
+#reset(key: "reset-and-unload-mix")
+#eq($3 d$, unit: $h$)
+#context assert(eq().len() == 0)
