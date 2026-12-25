@@ -11,9 +11,12 @@
 
 #eq($ v = 10 m/s $)
 // Shown only, does not overwrite stored v
+
+#eq($ y := v * 3 $)
+// Still uses v = 250.56
 ```
 
-![Rendered equations showing v = 250.56, x = 501.11, and v = 10 m/s](images/builder-overview.png)
+![Rendered equations showing v = 250.56, x = 501.11, v = 10 m/s, and y = 751.67 calculated from the stored v](images/builder-overview.png)
 
 Later calculations reuse the exact unrounded value (`250.5555...`), even though the substitution step displays `250.56`.
 
