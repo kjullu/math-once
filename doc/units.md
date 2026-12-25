@@ -89,15 +89,14 @@ Important rules for `%` and `‰`:
 #eq($ tau_"op" := 3 $)
 #eq($ tau_"teo" := 2.9 $)
 #eq($ delta_"op" := abs(tau_"op" - tau_"teo") / tau_"teo" $, unit: $%$)
-// δ_op = |τ_op - τ_teo| / τ_teo = |3 - 2.9| / 2.9 = 3.4 %
 
 #eq($ r := 12 % $)
 #eq($ M := r * 200 "kg" $)
-// M = r ⋅ 200 kg = 12 % ⋅ 200 kg = 24 kg
 
 #eq($ 200 "g" * (1 plus.minus 5 %) $)
-// 200 g ⋅ (1 ± 5 %) = 210 g ∨ 190 g
 ```
+
+![Rendered percentage equations with the results 3.4 %, 24 kg, and 210 g or 190 g](images/units-percent.png)
 
 ## Prefixes and case sensitivity
 
@@ -170,8 +169,9 @@ Use `text-unit("name")` inside a Typst math `unit:` argument to attach a dimensi
 
 #eq($ d := 0.5 "mm" $)
 #eq($ 1 / d $, unit: $#text-unit("linjer") / m$)
-// 1/d = 1/(500 µm) = 2000 linjer/m
 ```
+
+![Rendered equations for d = 0.5 mm and 1/d = 2000 linjer/m](images/units-text-unit.png)
 
 ## Freeing reserved names (`unload`)
 

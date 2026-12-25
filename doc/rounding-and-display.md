@@ -5,11 +5,11 @@ Control how `calculate` and `calculation-builder` round displayed numbers, forma
 ```typ
 #let eq = calculation-builder(digits: 2, approx: auto)
 #eq($ x := 1 / 3 $)
-// x = 1/3 ≈ 0.33
 
 #eq($ 3 x $)
-// 3 x = 3 ⋅ 0.33 = 1
 ```
+
+![Rendered equations where x = 1/3 ≈ 0.33 uses the approximate sign and 3 x = 1 uses an equals sign](images/rounding-approx.png)
 
 ## Fixed decimal places (`digits`)
 
@@ -121,20 +121,17 @@ With `approx: auto`:
 
 ```typ
 #calculate(`2047.762752 nm`, size: $10^(-6)$, digits: 9).display
-// 2047.762752 nm = 2.047762752 µm
 
 #calculate(`1 cm + 2 cm`, unit: $m$, size: 0.01, digits: 2).display
-// 1 cm + 2 cm = 3 cm
 
 #calculate(`1 cm + 2 cm`, unit: $m$, size: 1, digits: 2).display
-// 1 cm + 2 cm = 0.03 m
 
 #calculate($ 1 / (2.05 * 10^(-6)) $, unit: $#text-unit("linjer") / m$, size: $10^5$, digits: 2).display
-// 1/(2.05 ⋅ 10⁻⁶) = 4.88 ⋅ 10⁵ linjer/m
 
 #calculate(`6000 N`, size: $2 * 10^3$, digits: 2).display
-// 6000 N = 3 ⋅ (2 ⋅ 10³) N
 ```
+
+![Five rendered results at different display scales, in µm, cm, m, linjer/m, and N](images/rounding-size.png)
 
 ## Scientific notation and substitution formatting
 

@@ -25,6 +25,8 @@ $ 1 + 1 = 2 $
 Se @energy og @speed.
 ```
 
+![Rendered equation list with page numbers, one unnumbered equation, two numbered equations with captions, and a sentence that references both](images/numbering-overview.png)
+
 ## Numbering labelled equations (`number-labelled-equations`)
 
 Apply `number-labelled-equations` as a document show rule. Labelled block equations receive numbers and stay referenceable with `@label`; unlabelled block equations and inline equations stay unnumbered without advancing the equation counter. The rule styles the original `math.equation` elements rather than replacing them, which keeps Typst reference targets intact.

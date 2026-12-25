@@ -7,8 +7,9 @@ Both `calculate` and `calculation-builder` share the same expression syntax, ari
 #eq($ lambda := 530 "nm" $)
 #eq($ theta := 15 degree $)
 #eq($ x := lambda / sin(theta) $)
-// x = λ / sin(θ) = 530 nm / sin(15°) = 2.0478 µm
 ```
+
+![Rendered equations for lambda, theta, and x, where x works out to 2.0478 µm](images/syntax-diffraction.png)
 
 ## Input forms
 
@@ -148,14 +149,13 @@ Arguments must be positive and dimensionless; compatible unit ratios such as `ln
 
 ```typ
 #calculate($ sqrt(9 m^2) $).display
-// √(9 m²) = 3 m
 
 #calculate($ root(5, 3) $, digits: 6).display
-// ⁵√3 = 1.245731
 
 #calculate($ root(3, -8) $).display
-// ³√(-8) = -2
 ```
+
+![Three rendered roots. The square root of 9 m² is 3 m, the fifth root of 3 is 1.245731, and the cube root of -8 is -2](images/syntax-roots.png)
 
 ### Absolute values
 

@@ -10,14 +10,13 @@ Copy [`math-once.typ`](math-once.typ) into your project or upload it to the Typs
 #let eq = calculation-builder(digits: 2)
 
 #eq($ v := (100 "km") / (3 "h") $)
-// v = (100 km)/(3 h) = 9.26 m/s
 
 #eq($ x := v * 3 "h" $, unit: "km")
-// x = v ⋅ 3 h = 9.26 m/s ⋅ 3 h = 100 km
 
 Total distance: #eq($x$, result-only: true).
-// Total distance: 100 km.
 ```
+
+![Rendered equations for v and x, followed by the sentence Total distance: 100 km](doc/images/readme-example.png)
 
 Typing the displayed `9.26 m/s` back in would give `100.01 km`. Storing `v` keeps the unrounded value and its unit for every later equation.
 

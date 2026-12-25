@@ -8,12 +8,12 @@
 #eq($ arrow(v) := vec(1, 2) $)
 #eq($ arrow(w) := vec(3, 4) $)
 #eq($ arrow(q) := arrow(v) + arrow(w) $)
-// q⃗ = v⃗ + w⃗ = vec(4, 6)
 
 #eq($ X := mat(1, 2; 3, 4) $)
 #eq($ X arrow(v) $)
-// X v⃗ = vec(5, 11)
 ```
+
+![Rendered vectors v, w, and their sum q = (4, 6), then the matrix X and the product of X and v = (5, 11)](images/vectors-overview.png)
 
 `arrow(v)` renders an arrow above the variable name and stores it under the state key `arrow_v`. Matrix rows are separated by semicolons and cells by commas, matching Typst's native `mat(...)`. `math-once` also exports `matrix` as a compatibility alias for `math.mat`.
 
@@ -119,18 +119,17 @@ Key details for `get`:
 #eq($ X := mat(1, 2; 3, 4) $)
 #eq($ k := 3 $)
 #eq($ R_1 := k + get(D, x) + get(X, 2, 1) $)
-// R_1 = k + get(D, x) + get(X, 2, 1) = 3 + 5 + 3 = 11
 
 #eq($ arrow(v) := vec(1.25 "m", 2 "m") $)
 #eq($ Q := 2 get(arrow(v), 1) $, digits: auto)
-// Q = 2 get(v⃗, 1) = 2 ⋅ 1.25 m = 2.50 m
 
 #context {
   let state = eq()
   calculate($ get(v, x) $, scope: (v: state.arrow_v), unit: "cm").display
-  // get(v, x) = 125 cm
 }
 ```
+
+![Rendered get lookups with the results R_1 = 11, Q = 2.50 m, and get(v, x) = 125 cm](images/vectors-get.png)
 
 ## Functions returning vectors and matrices
 

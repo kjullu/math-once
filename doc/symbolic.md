@@ -6,14 +6,13 @@
 #let eq = calculation-builder()
 
 #eq(`f := simplify(x^2 + 2*x + 1)`)
-// f = simplify(x² + 2x + 1) = x² + 2x + 1
 
 #eq(`df := diff(f, x)`)
-// df = diff(f, x) = 2x + 2
 
 #eq(`roots := solve(x^2 - 4, x)`)
-// roots = solve(x² - 4, x) = 2, -2
 ```
+
+![Rendered symbolic results where f is x² + 2x + 1, df is 2x + 2, and the roots are 2 and -2](images/symbolic-overview.png)
 
 `f` stores a typCAS expression tree, so `diff(f, x)` passes the AST directly to typCAS instead of reparsing rendered text.
 
@@ -63,17 +62,15 @@ The CAS operation must be the top-level call on the right-hand side.
 #let eq = calculation-builder()
 
 #eq(`factored := factor(x^2 - 1, x)`)
-// factored = factor(x² - 1, x) = (x - 1)(x + 1)
 
 #eq(`area := integrate(2*x, x)`)
-// area = integrate(2 ⋅ x, x) = x² + C
 
 #eq(`approach := limit(sin(x) / x, x, 0)`)
-// approach = limit(sin(x)/x, x, 0) = 1
 
 #eq(`series := taylor(sin(x), x, 0, 3)`)
-// series = taylor(sin(x), x, 0, 3) = (-1/6) ⋅ x³ + x
 ```
+
+![Rendered results for factor, integrate, limit, and taylor, each shown after its call](images/symbolic-operations.png)
 
 ## Storing and displaying
 

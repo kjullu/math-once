@@ -6,14 +6,14 @@
 #let eq = calculation-builder(digits: 2)
 
 #eq($ v := 902 / 3.6 $)
-// v = 902/3.6 = 250.56
 
 #eq($ x := v * 2 $)
-// x = v ⋅ 2 = 250.56 ⋅ 2 = 501.11
 
 #eq($ v = 10 m/s $)
-// v = 10 m/s (shown only, does not overwrite stored v)
+// Shown only, does not overwrite stored v
 ```
+
+![Rendered equations showing v = 250.56, x = 501.11, and v = 10 m/s](images/builder-overview.png)
 
 Later calculations reuse the exact unrounded value (`250.5555...`), even though the substitution step displays `250.56`.
 
@@ -198,14 +198,13 @@ runner(
 #eq($ t_1 := 1.394 s $)
 
 It takes #eq($t_1$, result-only: true, show-unit: false) seconds.
-// It takes 1.394 seconds.
 
 Double time is #eq($t_1 * 2$, result-only: true).
-// Double time is 2.788 s.
 
 Tolerance range: #eq($10 plus.minus 2$, result-only: true).
-// Tolerance range: 12 ∨ 8.
 ```
+
+![Rendered t_1 equation above three sentences with inline results for seconds, double time, and tolerance range](images/builder-inline-results.png)
 
 ### `hidden: true`
 
@@ -237,10 +236,10 @@ With the default `strict: false`, calculation errors render as centered red mess
 #let eq = calculation-builder()
 
 #eq(`1 m + 2 s`)
-// red: math-once: cannot add length (`m`) and time (`s`).
 
 #eq(`1 / 0`)
-// red: math-once: cannot divide by zero.
 ```
+
+![Two red error messages, one for adding length and time and one for dividing by zero](images/builder-errors.png)
 
 A failed `:=` definition is not stored, so any later expression that references its name reports that the variable is not set.

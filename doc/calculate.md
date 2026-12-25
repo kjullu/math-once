@@ -5,12 +5,12 @@
 ```typ
 #let speed = calculate(`10 m/s + 1 km/h`)
 #speed.display
-// 10 m/s + 1 km/h = 10.2778 m/s
 
 #let distance = calculate(`v * 2 s`, scope: (v: speed), digits: 3)
 #distance.display
-// v ⋅ 2 s = 20.556 m
 ```
+
+![Rendered equations with the results 10.2778 m/s and 20.556 m](images/calculate-overview.png)
 
 ## Parameters
 
