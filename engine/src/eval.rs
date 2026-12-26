@@ -238,6 +238,61 @@ pub fn is_finite_number(v: f64) -> bool {
     v.is_finite()
 }
 
+/// `a * b` as a rounded product and its exact error (Dekker).
+fn two_product(a: f64, b: f64) -> (f64, f64) {
+    let split = |x: f64| {
+        let t = 134217729.0 * x;
+        let high = t - (t - x);
+        (high, x - high)
+    };
+    let product = a * b;
+    let (ah, al) = split(a);
+    let (bh, bl) = split(b);
+    (product, ((ah * bh - product) + ah * bl + al * bh) + al * bl)
+}
+
+/// `base^exp` for a whole-number exponent, rounded once at the end. System math
+/// libraries round `pow` almost perfectly, while the one compiled into wasm is
+/// often one bit off. One bit decides a tie such as 1.45^3 = 3.048625 at 5 digits.
+/// Returns none where the error terms could overflow or underflow.
+fn whole_pow(base: f64, exp: f64) -> Option<f64> {
+    let safe = |x: f64| x.abs() > 1e-280 && x.abs() < 1e280;
+    if exp != exp.trunc() || exp == 0.0 || exp.abs() > 1024.0 || !safe(base) {
+        return None;
+    }
+    let n = exp.abs() as u32;
+    let multiply = |(ah, al): (f64, f64), (bh, bl): (f64, f64)| {
+        let (product, error) = two_product(ah, bh);
+        let error = error + (ah * bl + al * bh);
+        let high = product + error;
+        (high, error - (high - product))
+    };
+    let mut result = (base, 0.0);
+    for bit in (0..n.ilog2()).rev() {
+        result = multiply(result, result);
+        if !safe(result.0) {
+            return None;
+        }
+        if n >> bit & 1 == 1 {
+            result = multiply(result, (base, 0.0));
+            if !safe(result.0) {
+                return None;
+            }
+        }
+    }
+    let (high, low) = result;
+    if exp > 0.0 {
+        return Some(high);
+    }
+    let inverse = 1.0 / high;
+    let (product, error) = two_product(inverse, high);
+    Some(inverse + inverse * (((1.0 - product) - error) - inverse * low))
+}
+
+fn float_pow(base: f64, exp: f64) -> f64 {
+    whole_pow(base, exp).unwrap_or_else(|| base.powf(exp))
+}
+
 /// Match Typst's `calc.round(value, digits: d)`.
 pub fn typst_round(value: f64, digits: i64) -> f64 {
     if !value.is_finite() {
@@ -1256,14 +1311,13 @@ pub fn apply_op(op: &str, left: Quantity, right: Quantity) -> Result<Quantity, S
         };
         // Same branches as Typst's `calc.pow` with a float exponent, which
         // 0.54.0 called: `exp` for base e, `exp2` for base 2, else `powf`.
-        // `powi` would round differently (0.15^3 must give 0.0033749999999999995).
         let base = left.si_value;
         let pow_val = if base == std::f64::consts::E {
             exp.exp()
         } else if base == 2.0 {
             exp.exp2()
         } else {
-            base.powf(exp)
+            float_pow(base, exp)
         };
         return Ok(Quantity {
             si_value: pow_val,
@@ -1658,6 +1712,16 @@ pub fn reset_parse_depth() {
 }
 
 struct DepthGuard;
+impl DepthGuard {
+    fn enter() -> Result<Self, String> {
+        // The guard also undoes the count when the limit is reached.
+        let guard = DepthGuard;
+        if PARSE_DEPTH.fetch_add(1, core::sync::atomic::Ordering::Relaxed) >= MAX_PARSE_DEPTH {
+            return Err("the expression is nested too deeply".to_string());
+        }
+        Ok(guard)
+    }
+}
 impl Drop for DepthGuard {
     fn drop(&mut self) {
         PARSE_DEPTH.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
@@ -1671,11 +1735,7 @@ fn parse_expression(
     scope: &NormScope<'_>,
     opts: &ParseOptions,
 ) -> Result<(Quantity, usize), String> {
-    if PARSE_DEPTH.fetch_add(1, core::sync::atomic::Ordering::Relaxed) >= MAX_PARSE_DEPTH {
-        PARSE_DEPTH.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
-        return Err("the expression is nested too deeply".to_string());
-    }
-    let _guard = DepthGuard;
+    let _guard = DepthGuard::enter()?;
     parse_expression_inner(tokens, pos, minimum, scope, opts)
 }
 
@@ -3173,6 +3233,7 @@ fn evaluate_structure(
     is_final: bool,
     mut implicit: bool,
 ) -> Result<Option<StructVal>, String> {
+    let _guard = DepthGuard::enter()?;
     let mut owned_tokens: Vec<String>;
     let mut tokens: &[String] = raw_tokens;
     if implicit && scope_contains(scope, "*") {

@@ -97,5 +97,6 @@
   "strict-get-index.typ": "math-once calculation-builder: get expects an available vector coordinate (x, y, z or a 1-based index)",
   "strict-unit-name-variable.typ": "math-once calculation-builder: `m` is a unit name and cannot be used as a variable",
   "vector-length-mismatch.typ": "math-once calculation-builder: vectors must have the same number of components",
-  "vector-plus-scalar.typ": "math-once calculation-builder: `+` requires two vectors or two matrices of the same kind"
+  "vector-plus-scalar.typ": "math-once calculation-builder: `+` requires two vectors or two matrices of the same kind",
+  "deeply-nested-vector-sum.typ": "math-once calculation-builder: the expression is nested too deeply"
 }

@@ -12,6 +12,16 @@
 #calculate(`(0.15 m)^3`, digits: 7).display
 #calculate(`0.95^4`, digits: 7).display
 
+// Exact decimal ties, where one wrong bit changes the last shown digit.
+#for (source, value) in (
+  ("1.45^3", 3.04863), ("3.65^3", 48.62713), ("7.05^3", 350.40263),
+  ("7.55^3", 430.36887), ("(-1.45)^3", -3.04863),
+) {
+  let r = calculate(source, digits: 5)
+  assert.eq(r.value, value)
+  r.display
+}
+
 #let eq = calculation-builder()
 #eq($y := 0.15^3$, digits: 5)
 #eq($z := 1.1^2$, digits: 16)

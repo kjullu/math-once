@@ -77,6 +77,9 @@ struct BuilderState {
     initial_invalid_names: Vec<String>,
     aliases: HashMap<String, String>,
     unloaded: HashSet<String>,
+    /// Names that still hold the caller's initial value. Snapshots return the
+    /// original Typst object for them, with every field it had.
+    pristine: HashSet<String>,
 }
 
 impl BuilderState {
@@ -89,11 +92,13 @@ impl BuilderState {
             initial_invalid_names: Vec::new(),
             aliases: fast_map(),
             unloaded: fast_set(),
+            pristine: fast_set(),
         };
         st.set_initial("e".to_string(), ScopeItem::Number(std::f64::consts::E));
         st.set_initial("pi".to_string(), ScopeItem::Number(std::f64::consts::PI));
         for (k, v) in initial {
-            st.set_initial(k, v);
+            st.set_initial(k.clone(), v);
+            st.pristine.insert(k);
         }
         for name in &st.initial_order {
             if is_built_in_constant(name) {
@@ -118,6 +123,23 @@ impl BuilderState {
         self.set(name, item);
     }
 
+    /// Put back the value `name` had at the start, if it had one.
+    fn restore_initial(&mut self, name: &str) {
+        if let Some(item) = self.initial_map.get(name).cloned() {
+            self.set(name.to_string(), item);
+            self.pristine.insert(name.to_string());
+        }
+    }
+
+    /// Mark a stored value as unloaded without changing the value itself.
+    fn set_unloaded_value(&mut self, name: String, item: ScopeItem) {
+        let pristine = self.pristine.contains(&name);
+        self.set(name.clone(), item);
+        if pristine {
+            self.pristine.insert(name);
+        }
+    }
+
     #[inline]
     fn get(&self, name: &str) -> Option<&ScopeItem> {
         self.scope_map.get(name)
@@ -129,6 +151,7 @@ impl BuilderState {
     }
 
     fn set(&mut self, name: String, item: ScopeItem) {
+        self.pristine.remove(&name);
         if item.is_unloaded() {
             self.unloaded.insert(name.clone());
         } else {
@@ -153,6 +176,7 @@ impl BuilderState {
         self.scope_order.retain(|k| k != name);
         self.aliases.remove(name);
         self.unloaded.remove(name);
+        self.pristine.remove(name);
         Some(removed)
     }
 
@@ -223,6 +247,16 @@ impl BuilderState {
                 continue;
             };
             if item.is_unloaded_marker() || item.is_unit_alias() || is_built_in_constant(name) {
+                continue;
+            }
+            if self.pristine.contains(name) {
+                map.push((
+                    name.clone(),
+                    CborVal::Map(vec![
+                        ("__initial".to_string(), CborVal::Text(name.clone())),
+                        ("unloaded".to_string(), CborVal::Bool(item.is_unloaded())),
+                    ]),
+                ));
                 continue;
             }
             match item {
@@ -491,13 +525,11 @@ fn op_kind(op: &CborVal) -> &str {
     }
 }
 
-#[inline]
-fn op_init(op: &CborVal) -> Option<&CborVal> {
-    if let Some(arr) = op.as_array() {
-        arr.get(8)
-    } else {
-        op.get("init")
-    }
+fn eq_source(op: &CborVal) -> &str {
+    op.as_array()
+        .and_then(|arr| arr.get(1))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
 }
 
 pub fn run_eval_batch(req: &CborVal) -> CborVal {
@@ -516,42 +548,25 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
         .unwrap_or_default();
     let cas_results = req.get("cas_results");
 
-    // Determine initial state: first non-empty `init` from ops before any full `reset`,
-    // falling back to `default_init` (matching Typst's `state(key, init)` behavior).
-    // When `allow_init` is false (epoch > 0 after a full `reset()`), start from empty state.
+    // Like Typst's `state(key, init)`, the operations are replayed from the initial
+    // state of the builder that asks. After a full `reset()` (`allow_init` false),
+    // every builder starts from an empty state.
     let allow_init = req
         .get("allow_init")
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
-    let mut chosen_init: Option<&CborVal> = None;
-    if allow_init {
-        for op in ops {
-            let kind = op_kind(op);
-            if kind == "reset" {
-                break;
-            }
-            if kind == "eq" {
-                if let Some(init) = op_init(op) {
-                    if !init.is_null() && init.as_map().map_or(false, |m| !m.is_empty()) {
-                        chosen_init = Some(init);
-                        break;
-                    }
-                }
-            }
-        }
-        if chosen_init.is_none() {
-            if let Some(di) = req.get("default_init") {
-                if !di.is_null() {
-                    chosen_init = Some(di);
-                }
-            }
-        }
-    }
+    let chosen_init = req
+        .get("default_init")
+        .filter(|init| allow_init && !init.is_null());
 
     let initial_scope = chosen_init.map(scope_from_cbor).unwrap_or_default();
     let mut state = BuilderState::new(initial_scope);
     let mut results: Vec<CborVal> = Vec::with_capacity(ops.len());
     let mut snapshots_out: Vec<(String, CborVal)> = Vec::new();
+    // Reading a Typst state runs every update under its key, so an assignment that
+    // panics from this initial state stops the document even when another builder
+    // with the same key wrote it.
+    let mut fatal: Option<CborVal> = None;
 
     if snapshot_indices.contains(&0) {
         snapshots_out.push(("0".to_string(), state.visible_snapshot()));
@@ -595,9 +610,7 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
                             }
                         }
                         if !state.contains(&name) {
-                            if let Some(init_val) = state.initial_map.get(&name).cloned() {
-                                state.set(name, init_val);
-                            }
+                            state.restore_initial(&name);
                         }
                     }
                 }
@@ -605,9 +618,7 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
                     let init_names = state.initial_order.clone();
                     for name in init_names {
                         if !state.contains(&name) {
-                            if let Some(val) = state.initial_map.get(&name).cloned() {
-                                state.set(name, val);
-                            }
+                            state.restore_initial(&name);
                         }
                     }
                 }
@@ -632,9 +643,7 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
                 for name in current_keys {
                     if selected.is_empty() || selected.iter().any(|s| s == &name) {
                         state.remove(&name);
-                        if let Some(init_val) = state.initial_map.get(&name).cloned() {
-                            state.set(name, init_val);
-                        }
+                        state.restore_initial(&name);
                     }
                 }
                 results.push(ok_noop_result());
@@ -734,7 +743,7 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
                     } else if let Some(existing) = state.get(&name).cloned() {
                         // Both unload and rename-unit can revisit a name that now holds a value.
                         if let Some(value) = mark_unloaded_value(existing) {
-                            state.set(name, value);
+                            state.set_unloaded_value(name, value);
                         } else {
                             state.set(
                                 name,
@@ -792,7 +801,7 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
                         state.remove(from);
                     }
                     if let Some(value) = state.get(&original).cloned().and_then(mark_unloaded_value) {
-                        state.set(original.clone(), value);
+                        state.set_unloaded_value(original.clone(), value);
                     } else {
                         state.set(
                             original.clone(),
@@ -805,7 +814,13 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
             }
             "eq" => {
                 match process_eq_op(op_idx, op, &mut state, cas_results) {
-                    EqStep::Done(res) => results.push(res),
+                    EqStep::Done(res) => {
+                        let is_hard = res.get("hard").and_then(|v| v.as_bool()) == Some(true);
+                        if fatal.is_none() && is_hard && eq_source(op).contains(":=") {
+                            fatal = res.get("error").cloned();
+                        }
+                        results.push(res)
+                    }
                     EqStep::NeedCas(pause_payload) => return pause_payload,
                 }
             }
@@ -821,6 +836,7 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
     CborVal::Map(vec![
         ("results".to_string(), CborVal::Array(results)),
         ("snapshots".to_string(), CborVal::Map(snapshots_out)),
+        ("fatal".to_string(), fatal.unwrap_or(CborVal::Null)),
     ])
 }
 

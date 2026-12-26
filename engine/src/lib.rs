@@ -508,8 +508,8 @@ mod tests {
 
     #[test]
     fn vectors_matrices_and_builder_epochs() {
-        let make_eq = |src: &str, init: CborVal| {
-            let mut arr = vec![
+        let make_eq = |src: &str| {
+            CborVal::Array(vec![
                 CborVal::Text("eq".into()),
                 CborVal::Text(src.into()),
                 CborVal::Bool(false),
@@ -518,11 +518,7 @@ mod tests {
                 CborVal::Null,
                 CborVal::Int(15),
                 CborVal::Bool(false),
-            ];
-            if !init.is_null() {
-                arr.push(init);
-            }
-            CborVal::Array(arr)
+            ])
         };
         let init_map = CborVal::Map(vec![("grav".into(), CborVal::Float(9.82))]);
         // Epoch 0 (allow_init: true): inherits initial-state `grav` and runs vector + function + alias
@@ -530,20 +526,21 @@ mod tests {
             (
                 "ops".into(),
                 CborVal::Array(vec![
-                    make_eq("f(x) := 2 * x + grav", init_map.clone()),
-                    make_eq("y := f(5)", init_map.clone()),
+                    make_eq("f(x) := 2 * x + grav"),
+                    make_eq("y := f(5)"),
                     CborVal::Map(vec![
                         ("kind".into(), CborVal::Text("rename-unit".into())),
                         ("from".into(), CborVal::Text("m".into())),
                         ("to".into(), CborVal::Text("len".into())),
                     ]),
-                    make_eq("m := 4 kg", CborVal::Null),
-                    make_eq("dist := 3 len", CborVal::Null),
-                    make_eq("v := vec(3, 4)", CborVal::Null),
-                    make_eq("n := abs(v)", CborVal::Null),
+                    make_eq("m := 4 kg"),
+                    make_eq("dist := 3 len"),
+                    make_eq("v := vec(3, 4)"),
+                    make_eq("n := abs(v)"),
                 ]),
             ),
             ("snapshots".into(), CborVal::Array(vec![CborVal::Int(7)])),
+            ("default_init".into(), init_map.clone()),
             ("allow_init".into(), CborVal::Bool(true)),
             ("cas_results".into(), CborVal::Map(vec![])),
         ]);
@@ -556,14 +553,37 @@ mod tests {
 
         // Epoch > 0 (allow_init: false): post-reset epoch ignores initial-state `grav`
         let batch1 = CborVal::Map(vec![
-            ("ops".into(), CborVal::Array(vec![make_eq("y := grav", init_map)])),
+            ("ops".into(), CborVal::Array(vec![make_eq("y := grav")])),
             ("snapshots".into(), CborVal::Array(vec![])),
+            ("default_init".into(), init_map),
             ("allow_init".into(), CborVal::Bool(false)),
             ("cas_results".into(), CborVal::Map(vec![])),
         ]);
         let resp1 = cbor::decode(&handle_eval_batch(&cbor::encode(&batch1))).unwrap();
         let r0 = &resp1.get("results").unwrap().as_array().unwrap()[0];
         assert!(r0.get("error").is_some(), "post-reset epoch should not inherit initial-state grav");
+    }
+
+    #[test]
+    fn whole_powers_are_correctly_rounded() {
+        for (source, exact) in [
+            ("1.45^3", 3.048625),
+            ("3.65^3", 48.627125),
+            ("7.05^3", 350.402625),
+            ("7.55^3", 430.36887499999995),
+            ("0.15^3", 0.0033749999999999995),
+            ("(-1.45)^3", -3.048625),
+            ("2.5^-2", 0.16),
+            ("10^-300", 1e-300),
+        ] {
+            let req = CborVal::Map(vec![
+                ("source".to_string(), CborVal::Text(source.to_string())),
+                ("is_math".to_string(), CborVal::Bool(false)),
+                ("precision".to_string(), CborVal::Int(4)),
+            ]);
+            let r = cbor::decode(&handle_calculate(&cbor::encode(&req))).unwrap();
+            assert_eq!(r.get("result").unwrap().get("exact").unwrap().as_f64(), Some(exact), "{source}");
+        }
     }
 
     #[test]
@@ -595,6 +615,7 @@ mod tests {
         ]);
         let resp = cbor::decode(&handle_eval_batch(&cbor::encode(&batch))).unwrap();
         let snap = resp.get("snapshots").unwrap().get("0").unwrap();
-        assert_eq!(snap.get("hz"), Some(&CborVal::Int(2)));
+        // The wrapper returns the caller's own value, so its type cannot change.
+        assert_eq!(snap.get("hz").unwrap().get("__initial").unwrap().as_str(), Some("hz"));
     }
 }

@@ -755,25 +755,14 @@
       break
     }
   }
+  if out.fatal != none { panic(out.fatal) }
   (results: out.results, snapshots: out.snapshots, cas_bodies: cas-bodies, sym_objs: sym-objs)
 }
 
 #let _idx-counter(key) = counter("math-once-idx:" + key)
 #let _epoch-counter(key) = counter("math-once-epoch:" + key)
 
-#let _collect-section-entries(entries) = {
-  let ops = ()
-  let init-syms = none
-  for m in entries {
-    let v = m.value
-    let op = v.op
-    ops.push(op)
-    if init-syms == none and type(op) == array and op.len() >= 9 and op.first() == "eq" and type(op.at(8)) == dictionary and op.at(8).len() > 0 {
-      init-syms = v.at("init_syms", default: (:))
-    }
-  }
-  (ops: ops, init_syms: init-syms)
-}
+#let _collect-section-entries(entries) = entries.map(m => m.value.op)
 
 // Fetch only the ops in the current reset-delimited section using bounded `query`.
 // O(section size) with zero state-array copying, and edits in one section never
@@ -816,25 +805,26 @@
   _collect-section-entries(query(sel).filter(m => m.value.key == key))
 }
 
-#let _run-section-render(key, allow-init) = {
-  let data = _section-data(key)
-  let syms = if data.init_syms == none { (:) } else { data.init_syms }
-  _eval-ops-batch(data.ops, (), none, allow-init, init-syms: syms)
+// Builders can share a key but start from different values. As with Typst's
+// `state(key, init)`, each one replays the section from its own initial state;
+// builders with equal initial states share the cached call.
+#let _run-section-render(key, allow-init, init, init-syms) = {
+  _eval-ops-batch(_section-data(key), (), init, allow-init, init-syms: init-syms)
 }
 
-#let _run-section-snapshot(key, allow-init, default-init, default-syms) = {
-  let data = _section-data-before-here(key)
-  let syms = if data.init_syms != none { data.init_syms } else { default-syms }
-  let batch = _eval-ops-batch(
-    data.ops,
-    (data.ops.len(),),
-    if allow-init { default-init } else { none },
-    allow-init,
-    init-syms: syms,
-  )
-  let raw-snap = batch.snapshots.at(str(data.ops.len()), default: (:))
+#let _run-section-snapshot(key, allow-init, init, init-syms, initial-values) = {
+  let ops = _section-data-before-here(key)
+  let batch = _eval-ops-batch(ops, (ops.len(),), init, allow-init, init-syms: init-syms)
+  let raw-snap = batch.snapshots.at(str(ops.len()), default: (:))
   let visible = (:)
   for (name, item) in raw-snap {
+    if type(item) == dictionary and "__initial" in item {
+      // Unchanged since the start: return the caller's own value.
+      let value = initial-values.at(item.__initial)
+      if item.unloaded and type(value) == dictionary { value.insert("unloaded", true) }
+      visible.insert(name, value)
+      continue
+    }
     visible.insert(name, _materialize-result(item, sym-objs: batch.sym_objs))
   }
   visible
@@ -1041,7 +1031,11 @@
     let source = args.pos().at(0, default: none)
     if source == none {
       let allow-init = epoch-counter.get().first() == 0
-      return _run-section-snapshot(key, allow-init, encoded-init, initial-syms)
+      return if allow-init {
+        _run-section-snapshot(key, true, encoded-init, initial-syms, initial-state-dict)
+      } else {
+        _run-section-snapshot(key, false, none, (:), (:))
+      }
     }
 
     let source-block = if type(source) == content and source.func() == math.equation {
@@ -1090,17 +1084,9 @@
         + (if show-substitution { 4 } else { 0 })
         + (if show-unit { 8 } else { 0 })
         + (if result-only { 16 } else { 0 }))
-      if encoded-init == none {
-        ("eq", encoded-src.text, encoded-src.is_math, enc-prec, enc-unit, encoded-size.value, flags, enc-approx)
-      } else {
-        ("eq", encoded-src.text, encoded-src.is_math, enc-prec, enc-unit, encoded-size.value, flags, enc-approx, encoded-init)
-      }
+      ("eq", encoded-src.text, encoded-src.is_math, enc-prec, enc-unit, encoded-size.value, flags, enc-approx)
     }
-    let meta = if initial-syms.len() == 0 {
-      (key: key, op: op)
-    } else {
-      (key: key, op: op, init_syms: initial-syms)
-    }
+    let meta = (key: key, op: op)
     let equation-body = [#metadata(meta)<math-once-op>#idx-counter.step()#context {
       if query(here()).len() == 0 { return [] }
       if op.first() == "soft-error" {
@@ -1108,7 +1094,11 @@
       }
       let idx = idx-counter.get().first() - 1
       let allow-init = epoch-counter.get().first() == 0
-      let batch = _run-section-render(key, allow-init)
+      let batch = if allow-init {
+        _run-section-render(key, true, encoded-init, initial-syms)
+      } else {
+        _run-section-render(key, false, none, (:))
+      }
       let res = batch.results.at(idx)
       if type(res) == str {
         _render-math-str(res)
@@ -1227,7 +1217,8 @@
     if query(here()).len() == 0 { return [] }
     let idx = idx-counter.get().first() - 1
     let allow-init = epoch-counter.get().first() == 0
-    let batch = _run-section-render(key, allow-init)
+    // Like 0.54.0, a rename is checked without any builder's initial values.
+    let batch = _run-section-render(key, allow-init, none, (:))
     let res = batch.results.at(idx)
     if type(res) == dictionary and "error" in res {
       align(center, text(fill: red, [math-once: #res.error.]))
