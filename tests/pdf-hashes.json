@@ -76,6 +76,7 @@
     "tests/rename-unit-chains.typ": "f70adbef104241326c304b2feada860191dd8a125386622a40222078535c8029",
     "tests/rename-unit-errors.typ": "615f9d8334a25d0536d9ffede02f52c53a67389fc28d979c108d5ee154ea7a80",
     "tests/rename-unit.typ": "b7c7e679be500746544d487c776b718dec4fc95499e8b5588ef59b7893badf3a",
+    "tests/repeated-state-reads.typ": "0c3d705246931867593aa64cd5fc12426dae773737f09d15b76f92771fc392f2",
     "tests/reset-and-unload-mix.typ": "ceac8347e644a8ee0ee4aa59ea274edf36f7fc1098415e7792bdc4047effa9c4",
     "tests/reset-checkpoints.typ": "d590e27f555ba4bdf3c1def80e766b15f65d543ee4d3165e9ab60a1d10e3a431",
     "tests/reset.typ": "a1e161c829c3fcffefc8e17779906b58ae7e2c08b101dda5be253d2bf7bb8947",

@@ -745,7 +745,7 @@
 #let _cas-name-pattern = regex("simplify|diff|integrate|solve|factor|limit|taylor")
 
 // Execute one reset-delimited epoch's op batch in ONE WASM call (or pause/resume only when CAS ops exist).
-#let _eval-ops-batch(ops, snapshots, default-init, allow-init, init-syms: (:)) = {
+#let _eval-ops-batch(ops, default-init, allow-init, init-syms: (:), trace: false) = {
   let cas-results = (:)
   let cas-bodies = (:)
   let cas-steps = (:)
@@ -757,7 +757,7 @@
   while true {
     let payload = cbor.encode((
       ops: engine-ops,
-      snapshots: snapshots,
+      trace: trace,
       default_init: default-init,
       allow_init: allow-init,
       cas_results: cas-results,
@@ -772,7 +772,7 @@
       // function, so `step` is none when the equation is an ordinary calculation.
       let (writer-init, writer-syms) = ops.at(req.op_index).at(8, default: (none, (:)))
       let step = if req.stores_result and allow-init and (writer-init, writer-syms) != (default-init, init-syms) {
-        let written = _eval-ops-batch(ops.slice(0, req.op_index + 1), (), writer-init, true, init-syms: writer-syms)
+        let written = _eval-ops-batch(ops.slice(0, req.op_index + 1), writer-init, true, init-syms: writer-syms)
         written.cas_steps.at(key-str, default: none)
       } else if not req.shadowed {
         if cas-mod == none { cas-mod = _load-cas() }
@@ -798,7 +798,7 @@
     }
   }
   if out.fatal != none { panic(out.fatal) }
-  (results: out.results, snapshots: out.snapshots, cas_bodies: cas-bodies, cas_steps: cas-steps, sym_objs: sym-objs)
+  (results: out.results, changes: out.changes, cas_bodies: cas-bodies, cas_steps: cas-steps, sym_objs: sym-objs)
 }
 
 #let _idx-counter(key) = counter("math-once-idx:" + key)
@@ -833,36 +833,30 @@
   _collect-section-entries(query(sel).filter(m => m.value.key == key))
 }
 
-#let _section-data-before-here(key) = {
-  let loc = here()
-  let prev-loc = none
-  for m in query(selector(<math-once-reset>).before(loc)).rev() {
-    if m.value == key {
-      prev-loc = m.location()
-      break
-    }
-  }
-  let sel = selector(<math-once-op>).before(loc)
-  if prev-loc != none { sel = sel.after(prev-loc) }
-  _collect-section-entries(query(sel).filter(m => m.value.key == key))
-}
-
 // Builders can share a key but start from different values. As with Typst's
 // `state(key, init)`, each one replays the section from its own initial state;
 // builders with equal initial states share the cached call.
 #let _run-section-render(key, allow-init, init, init-syms) = {
-  _eval-ops-batch(_section-data(key), (), init, allow-init, init-syms: init-syms)
+  _eval-ops-batch(_section-data(key), init, allow-init, init-syms: init-syms)
 }
 
-#let _run-section-snapshot(key, allow-init, init, init-syms, initial-values) = {
-  // Reading a Typst state also runs the updates after this point, and one of them
-  // can fail with these initial values. Equations share this cached call.
-  let _ = _run-section-render(key, allow-init, init, init-syms)
-  let ops = _section-data-before-here(key)
-  let batch = _eval-ops-batch(ops, (ops.len(),), init, allow-init, init-syms: init-syms)
-  let raw-snap = batch.snapshots.at(str(ops.len()), default: (:))
-  let visible = (:)
-  for (name, item) in raw-snap {
+// Apply one operation's changes. Each name maps to `(value,)`, or to `()` when readers
+// cannot see it.
+#let _apply-changes(state, changes) = {
+  for change in changes {
+    if change.len() == 3 { let _ = state.remove(change.first(), default: none) }
+    else { state.insert(change.first(), change.slice(1)) }
+  }
+  state
+}
+
+// Replay a section once and return, for state reads, what each operation changed.
+// Every 32 operations the whole state is kept too, so a read applies few changes.
+#let _section-history(ops, init, allow-init, init-syms, initial-values) = {
+  let batch = _eval-ops-batch(ops, init, allow-init, init-syms: init-syms, trace: true)
+  let steps = batch.changes.map(changes => changes.map(change => {
+    if change.len() != 2 { return change }
+    let (name, item) = change
     if type(item) == dictionary and "__initial" in item {
       // Unchanged since the start: return the caller's own value.
       let value = initial-values.at(item.__initial)
@@ -870,10 +864,31 @@
         value.insert("unloaded", true)
         if item.renamed { value.insert("renamed-unit", true) }
       }
-      visible.insert(name, value)
-      continue
+      return (name, value)
     }
-    visible.insert(name, _materialize-result(item, sym-objs: batch.sym_objs))
+    (name, _materialize-result(item, sym-objs: batch.sym_objs))
+  }))
+  let checkpoints = ()
+  let state = (:)
+  for (index, changes) in steps.enumerate() {
+    if calc.rem(index, 32) == 0 { checkpoints.push(state) }
+    state = _apply-changes(state, changes)
+  }
+  (steps: steps, checkpoints: checkpoints)
+}
+
+// The values visible after the first `count` operations of the section. The replay
+// covers the whole section, because reading a Typst state also runs the updates
+// after this point, and one of them can fail with these initial values.
+#let _run-section-snapshot(key, count, allow-init, init, init-syms, initial-values) = {
+  let (steps, checkpoints) = _section-history(_section-data(key), init, allow-init, init-syms, initial-values)
+  let last = calc.min(count, steps.len() - 1)
+  let block = calc.quo(last, 32)
+  let state = checkpoints.at(block)
+  for changes in steps.slice(block * 32, last + 1) { state = _apply-changes(state, changes) }
+  let visible = (:)
+  for (name, entry) in state {
+    if entry.len() == 1 { visible.insert(name, entry.first()) }
   }
   visible
 }
@@ -1080,9 +1095,9 @@
     if source == none {
       let allow-init = epoch-counter.get().first() == 0
       return if allow-init {
-        _run-section-snapshot(key, true, encoded-init, initial-syms, initial-state-dict)
+        _run-section-snapshot(key, idx-counter.get().first(), true, encoded-init, initial-syms, initial-state-dict)
       } else {
-        _run-section-snapshot(key, false, none, (:), (:))
+        _run-section-snapshot(key, idx-counter.get().first(), false, none, (:), (:))
       }
     }
 

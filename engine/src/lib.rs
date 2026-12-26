@@ -539,13 +539,25 @@ mod tests {
                     make_eq("n := abs(v)"),
                 ]),
             ),
-            ("snapshots".into(), CborVal::Array(vec![CborVal::Int(7)])),
+            ("trace".into(), CborVal::Bool(true)),
             ("default_init".into(), init_map.clone()),
             ("allow_init".into(), CborVal::Bool(true)),
             ("cas_results".into(), CborVal::Map(vec![])),
         ]);
         let resp0 = cbor::decode(&handle_eval_batch(&cbor::encode(&batch0))).unwrap();
-        let snap0 = resp0.get("snapshots").unwrap().get("7").unwrap();
+        let steps = resp0.get("changes").unwrap().as_array().unwrap();
+        assert_eq!(steps.len(), 8);
+        // The last value each operation gave a name.
+        let snap0 = CborVal::Map(
+            steps
+                .iter()
+                .flat_map(|step| step.as_array().unwrap())
+                .filter_map(|change| {
+                    let change = change.as_array().unwrap();
+                    Some((change[0].as_str().unwrap().to_string(), change.get(1)?.clone()))
+                })
+                .collect(),
+        );
         assert_eq!(snap0.get("y").unwrap().get("exact").unwrap().as_f64(), Some(19.82));
         assert_eq!(snap0.get("m").unwrap().get("unit").unwrap().as_str(), Some("kg"));
         assert_eq!(snap0.get("dist").unwrap().get("si-value").unwrap().as_f64(), Some(3.0));
@@ -554,7 +566,6 @@ mod tests {
         // Epoch > 0 (allow_init: false): post-reset epoch ignores initial-state `grav`
         let batch1 = CborVal::Map(vec![
             ("ops".into(), CborVal::Array(vec![make_eq("y := grav")])),
-            ("snapshots".into(), CborVal::Array(vec![])),
             ("default_init".into(), init_map),
             ("allow_init".into(), CborVal::Bool(false)),
             ("cas_results".into(), CborVal::Map(vec![])),
@@ -608,14 +619,16 @@ mod tests {
         let init_map = CborVal::Map(vec![("hz".into(), CborVal::Int(2))]);
         let batch = CborVal::Map(vec![
             ("ops".into(), CborVal::Array(vec![])),
-            ("snapshots".into(), CborVal::Array(vec![CborVal::Int(0)])),
+            ("trace".into(), CborVal::Bool(true)),
             ("default_init".into(), init_map),
             ("allow_init".into(), CborVal::Bool(true)),
             ("cas_results".into(), CborVal::Map(vec![])),
         ]);
         let resp = cbor::decode(&handle_eval_batch(&cbor::encode(&batch))).unwrap();
-        let snap = resp.get("snapshots").unwrap().get("0").unwrap();
+        let steps = resp.get("changes").unwrap().as_array().unwrap();
+        let change = steps[0].as_array().unwrap().last().unwrap().as_array().unwrap();
+        assert_eq!(change[0].as_str(), Some("hz"));
         // The wrapper returns the caller's own value, so its type cannot change.
-        assert_eq!(snap.get("hz").unwrap().get("__initial").unwrap().as_str(), Some("hz"));
+        assert_eq!(change[1].get("__initial").unwrap().as_str(), Some("hz"));
     }
 }

@@ -86,6 +86,7 @@
   "moved-alias-stored-unit.typ": "unknown variable or unit `len`",
   "shared-key-later-assignment.typ": "scope `oops` must be a number or calculate result",
   "shared-key-later-empty-unit.typ": "expression must not be empty",
+  "vector-unreadable-unit.typ": "unsupported Typst math element `styled`",
   "shared-key-math-assignment.typ": "scope `oops` must be a number or calculate result",
   "approx-type.typ": "math-once calculation-builder: approx must be true, false, or auto",
   "ambiguous-percent-tolerance.typ": "with a percentage of another value is ambiguous",

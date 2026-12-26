@@ -82,6 +82,8 @@ struct BuilderState {
     pristine: HashSet<String>,
     /// Unit names that hold a value and were moved to an alias afterwards.
     renamed: HashSet<String>,
+    /// Names set (false) or removed (true) since the last `take_changes`, in order.
+    changed: Vec<(String, bool)>,
 }
 
 impl BuilderState {
@@ -96,6 +98,7 @@ impl BuilderState {
             unloaded: fast_set(),
             pristine: fast_set(),
             renamed: fast_set(),
+            changed: Vec::new(),
         };
         st.set_initial("e".to_string(), ScopeItem::Number(std::f64::consts::E));
         st.set_initial("pi".to_string(), ScopeItem::Number(std::f64::consts::PI));
@@ -158,6 +161,7 @@ impl BuilderState {
     }
 
     fn set(&mut self, name: String, item: ScopeItem) {
+        self.changed.push((name.clone(), false));
         self.pristine.remove(&name);
         self.renamed.remove(&name);
         if item.is_unloaded() {
@@ -182,6 +186,7 @@ impl BuilderState {
     fn remove(&mut self, name: &str) -> Option<ScopeItem> {
         let removed = self.scope_map.remove(name)?;
         self.scope_order.retain(|k| k != name);
+        self.changed.push((name.to_string(), true));
         self.aliases.remove(name);
         self.unloaded.remove(name);
         self.pristine.remove(name);
@@ -249,55 +254,64 @@ impl BuilderState {
         selected
     }
 
-    fn visible_snapshot(&self) -> CborVal {
-        let mut map = Vec::with_capacity(self.scope_order.len());
-        for name in &self.scope_order {
-            let Some(item) = self.scope_map.get(name) else {
+    /// What the operations since the last call changed, in order: `[name, value]`,
+    /// `[name]` for a name that readers cannot see (it keeps its place in the
+    /// dictionary), and `[name, null, true]` for a removed one.
+    fn take_changes(&mut self) -> CborVal {
+        let log = std::mem::take(&mut self.changed);
+        let mut out = Vec::with_capacity(log.len());
+        for (index, (name, removed)) in log.iter().enumerate() {
+            let text = CborVal::Text(name.clone());
+            if *removed {
+                out.push(CborVal::Array(vec![text, CborVal::Null, CborVal::Bool(true)]));
+            } else if index > 0 && log[index - 1] == log[index] {
                 continue;
-            };
-            if item.is_unloaded_marker() || item.is_unit_alias() || is_built_in_constant(name) {
-                continue;
-            }
-            if self.pristine.contains(name) {
-                map.push((
-                    name.clone(),
-                    CborVal::Map(vec![
-                        ("__initial".to_string(), CborVal::Text(name.clone())),
-                        ("unloaded".to_string(), CborVal::Bool(item.is_unloaded())),
-                        ("renamed".to_string(), CborVal::Bool(self.renamed.contains(name))),
-                    ]),
-                ));
-                continue;
-            }
-            match item {
-                ScopeItem::Int(n) => map.push((name.clone(), CborVal::Int(*n))),
-                ScopeItem::Number(n) => map.push((name.clone(), CborVal::Float(*n))),
-                ScopeItem::Decimal { text, .. } => map.push((
-                    name.clone(),
-                    CborVal::Map(vec![("__decimal".to_string(), CborVal::Text(text.clone()))]),
-                )),
-                ScopeItem::Scalar(s) => map.push((name.clone(), scalar_to_cbor(s, true))),
-                ScopeItem::Vector(v) => map.push((name.clone(), vector_to_cbor(v))),
-                ScopeItem::Matrix(m) => map.push((name.clone(), matrix_to_cbor(m))),
-                ScopeItem::Alternatives(a) => map.push((name.clone(), alternatives_to_cbor(a))),
-                ScopeItem::Function(f) => map.push((name.clone(), function_to_cbor(f))),
-                ScopeItem::Symbolic { id, .. } => {
-                    map.push((
-                        name.clone(),
-                        CborVal::Map(vec![("__sym_ref".to_string(), CborVal::Int(*id as i64))]),
-                    ));
-                }
-                ScopeItem::Invalid { .. }
-                | ScopeItem::UnloadedMarker { .. }
-                | ScopeItem::UnitAlias { .. } => {}
-            }
-            if self.renamed.contains(name) {
-                if let Some((_, CborVal::Map(fields))) = map.last_mut() {
-                    fields.push(("renamed-unit".to_string(), CborVal::Bool(true)));
-                }
+            } else if let Some(value) = self.visible_value(name) {
+                out.push(CborVal::Array(vec![text, value]));
+            } else {
+                out.push(CborVal::Array(vec![text]));
             }
         }
-        CborVal::Map(map)
+        CborVal::Array(out)
+    }
+
+    fn visible_value(&self, name: &str) -> Option<CborVal> {
+        let item = self.scope_map.get(name)?;
+        if item.is_unloaded_marker() || item.is_unit_alias() || is_built_in_constant(name) {
+            return None;
+        }
+        let renamed = self.renamed.contains(name);
+        if self.pristine.contains(name) {
+            return Some(CborVal::Map(vec![
+                ("__initial".to_string(), CborVal::Text(name.to_string())),
+                ("unloaded".to_string(), CborVal::Bool(item.is_unloaded())),
+                ("renamed".to_string(), CborVal::Bool(renamed)),
+            ]));
+        }
+        let mut value = match item {
+            ScopeItem::Int(n) => CborVal::Int(*n),
+            ScopeItem::Number(n) => CborVal::Float(*n),
+            ScopeItem::Decimal { text, .. } => {
+                CborVal::Map(vec![("__decimal".to_string(), CborVal::Text(text.clone()))])
+            }
+            ScopeItem::Scalar(s) => scalar_to_cbor(s, true),
+            ScopeItem::Vector(v) => vector_to_cbor(v),
+            ScopeItem::Matrix(m) => matrix_to_cbor(m),
+            ScopeItem::Alternatives(a) => alternatives_to_cbor(a),
+            ScopeItem::Function(f) => function_to_cbor(f),
+            ScopeItem::Symbolic { id, .. } => {
+                CborVal::Map(vec![("__sym_ref".to_string(), CborVal::Int(*id as i64))])
+            }
+            ScopeItem::Invalid { .. }
+            | ScopeItem::UnloadedMarker { .. }
+            | ScopeItem::UnitAlias { .. } => return None,
+        };
+        if renamed {
+            if let CborVal::Map(fields) = &mut value {
+                fields.push(("renamed-unit".to_string(), CborVal::Bool(true)));
+            }
+        }
+        Some(value)
     }
 
     /// Build scope for CAS evaluation in Typst (preserving insertion order!).
@@ -567,15 +581,7 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
         .get("ops")
         .and_then(|v| v.as_array())
         .unwrap_or(&[]);
-    let snapshot_indices: HashSet<usize> = req
-        .get("snapshots")
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_i64().map(|n| n as usize))
-                .collect()
-        })
-        .unwrap_or_default();
+    let trace = req.get("trace").and_then(|v| v.as_bool()).unwrap_or(false);
     let cas_results = req.get("cas_results");
 
     // Like Typst's `state(key, init)`, the operations are replayed from the initial
@@ -592,21 +598,27 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
     let initial_scope = chosen_init.map(scope_from_cbor).unwrap_or_default();
     let mut state = BuilderState::new(initial_scope);
     let mut results: Vec<CborVal> = Vec::with_capacity(ops.len());
-    let mut snapshots_out: Vec<(String, CborVal)> = Vec::new();
+    // With `trace`, the changes before the first operation and after each one.
+    let mut changes: Vec<CborVal> = Vec::new();
     // Reading a Typst state runs every update under its key, so an assignment that
     // panics from this initial state stops the document even when another builder
     // with the same key wrote it.
     let mut fatal: Option<CborVal> = None;
 
-    if snapshot_indices.contains(&0) {
-        snapshots_out.push(("0".to_string(), state.visible_snapshot()));
+    if trace {
+        changes.push(state.take_changes());
     }
 
     for (op_idx, op) in ops.iter().enumerate() {
         let kind = op_kind(op);
         match kind {
             "reset" => {
-                state = BuilderState::new(Vec::new());
+                let removed = std::mem::take(&mut state.scope_order);
+                let initial = BuilderState::new(Vec::new());
+                state = BuilderState {
+                    changed: removed.into_iter().map(|name| (name, true)).collect(),
+                    ..initial
+                };
                 results.push(ok_noop_result());
             }
             "reset-variables" => {
@@ -858,15 +870,16 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
             _ => results.push(ok_noop_result()),
         }
 
-        let after_count = op_idx + 1;
-        if snapshot_indices.contains(&after_count) {
-            snapshots_out.push((after_count.to_string(), state.visible_snapshot()));
+        if trace {
+            changes.push(state.take_changes());
+        } else {
+            state.changed.clear();
         }
     }
 
     CborVal::Map(vec![
         ("results".to_string(), CborVal::Array(results)),
-        ("snapshots".to_string(), CborVal::Map(snapshots_out)),
+        ("changes".to_string(), CborVal::Array(changes)),
         ("fatal".to_string(), fatal.unwrap_or(CborVal::Null)),
     ])
 }
@@ -1320,6 +1333,12 @@ fn process_eq_op(
         } else {
             &local_scope
         };
+        // Vectors and matrices can fail before their unit is read.
+        if let UnitInput::Source { text, is_math: true } = &unit {
+            if let Err(message) = decode_math_ast(text, true) {
+                return EqStep::Done(hard_err_result(format!("math-once calculate: {}", message)));
+            }
+        }
         let outcome = calculate_expanded(
             &calc_tokens,
             precision,
