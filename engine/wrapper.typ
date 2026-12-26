@@ -444,7 +444,10 @@
   // Keep the written digits: 0.54.0 counted precision from `str(item)`.
   (__decimal: str(item), __abs: str(calc.abs(item)), value: float(item))
 } else if type(item) == dictionary {
-  if item.at("vector", default: false) {
+  // A stored function also says whether its body is a vector or matrix.
+  if item.at("function", default: false) {
+    item
+  } else if item.at("vector", default: false) {
     (
       vector: true,
       components: item.components.map(_encode-scalar),
@@ -464,7 +467,7 @@
     )
   } else if "si-value" in item and "dimensions" in item {
     _encode-scalar(item)
-  } else if item.at("function", default: false) or item.at("unit-alias", default: false) or item.at("unloaded", default: false) {
+  } else if item.at("unit-alias", default: false) or item.at("unloaded", default: false) {
     item
   } else {
     (__invalid: true)
@@ -813,6 +816,11 @@
 }
 
 #let _run-section-snapshot(key, allow-init, init, init-syms, initial-values) = {
+  // Reading a Typst state also runs the updates after this point. Only an invalid
+  // initial value can make a later one fail here but not where it was written.
+  if init != none and init.values().any(v => type(v) == dictionary and v.at("__invalid", default: false)) {
+    let _ = _run-section-render(key, allow-init, init, init-syms)
+  }
   let ops = _section-data-before-here(key)
   let batch = _eval-ops-batch(ops, (ops.len(),), init, allow-init, init-syms: init-syms)
   let raw-snap = batch.snapshots.at(str(ops.len()), default: (:))
@@ -821,7 +829,10 @@
     if type(item) == dictionary and "__initial" in item {
       // Unchanged since the start: return the caller's own value.
       let value = initial-values.at(item.__initial)
-      if item.unloaded and type(value) == dictionary { value.insert("unloaded", true) }
+      if item.unloaded and type(value) == dictionary {
+        value.insert("unloaded", true)
+        if item.renamed { value.insert("renamed-unit", true) }
+      }
       visible.insert(name, value)
       continue
     }

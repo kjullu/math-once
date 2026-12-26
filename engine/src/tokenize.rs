@@ -744,7 +744,8 @@ pub fn match_assignment(source: &str) -> Option<(String, bool, &'static str, Str
         return None;
     };
     let rhs = after_op.trim_start();
-    if rhs.is_empty() {
+    // `.` in the pattern does not match a newline.
+    if rhs.is_empty() || rhs.contains('\n') {
         return None;
     }
     Some((name, quoted, op, rhs.to_string()))
@@ -773,7 +774,7 @@ pub fn match_function_definition(source: &str) -> Option<(String, Vec<String>, S
     let after_close = after_open[close + 1..].trim_start();
     let after_op = after_close.strip_prefix(":=")?;
     let body = after_op.trim_start();
-    if body.is_empty() {
+    if body.is_empty() || body.contains('\n') {
         return None;
     }
     let params: Vec<String> = params_str.split(',').map(|p| p.trim().to_string()).collect();

@@ -80,6 +80,8 @@ struct BuilderState {
     /// Names that still hold the caller's initial value. Snapshots return the
     /// original Typst object for them, with every field it had.
     pristine: HashSet<String>,
+    /// Unit names that hold a value and were moved to an alias afterwards.
+    renamed: HashSet<String>,
 }
 
 impl BuilderState {
@@ -93,6 +95,7 @@ impl BuilderState {
             aliases: fast_map(),
             unloaded: fast_set(),
             pristine: fast_set(),
+            renamed: fast_set(),
         };
         st.set_initial("e".to_string(), ScopeItem::Number(std::f64::consts::E));
         st.set_initial("pi".to_string(), ScopeItem::Number(std::f64::consts::PI));
@@ -134,9 +137,13 @@ impl BuilderState {
     /// Mark a stored value as unloaded without changing the value itself.
     fn set_unloaded_value(&mut self, name: String, item: ScopeItem) {
         let pristine = self.pristine.contains(&name);
+        let renamed = self.renamed.contains(&name);
         self.set(name.clone(), item);
         if pristine {
-            self.pristine.insert(name);
+            self.pristine.insert(name.clone());
+        }
+        if renamed {
+            self.renamed.insert(name);
         }
     }
 
@@ -152,6 +159,7 @@ impl BuilderState {
 
     fn set(&mut self, name: String, item: ScopeItem) {
         self.pristine.remove(&name);
+        self.renamed.remove(&name);
         if item.is_unloaded() {
             self.unloaded.insert(name.clone());
         } else {
@@ -177,6 +185,7 @@ impl BuilderState {
         self.aliases.remove(name);
         self.unloaded.remove(name);
         self.pristine.remove(name);
+        self.renamed.remove(name);
         Some(removed)
     }
 
@@ -255,6 +264,7 @@ impl BuilderState {
                     CborVal::Map(vec![
                         ("__initial".to_string(), CborVal::Text(name.clone())),
                         ("unloaded".to_string(), CborVal::Bool(item.is_unloaded())),
+                        ("renamed".to_string(), CborVal::Bool(self.renamed.contains(name))),
                     ]),
                 ));
                 continue;
@@ -280,6 +290,11 @@ impl BuilderState {
                 ScopeItem::Invalid { .. }
                 | ScopeItem::UnloadedMarker { .. }
                 | ScopeItem::UnitAlias { .. } => {}
+            }
+            if self.renamed.contains(name) {
+                if let Some((_, CborVal::Map(fields))) = map.last_mut() {
+                    fields.push(("renamed-unit".to_string(), CborVal::Bool(true)));
+                }
             }
         }
         CborVal::Map(map)
@@ -525,11 +540,18 @@ fn op_kind(op: &CborVal) -> &str {
     }
 }
 
-fn eq_source(op: &CborVal) -> &str {
-    op.as_array()
-        .and_then(|arr| arr.get(1))
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
+/// Whether an equation op stores a result with `:=`. In math input the sign is
+/// `≔` until the source is decoded.
+fn is_stored_assignment(op: &CborVal) -> bool {
+    let field = |i: usize| op.as_array().and_then(|arr| arr.get(i));
+    let source = field(1).and_then(|v| v.as_str()).unwrap_or("");
+    let is_math = field(2).and_then(|v| v.as_bool()).unwrap_or(false);
+    let decoded = if is_math {
+        decode_math_ast(source, true).unwrap_or_default()
+    } else {
+        source.trim().to_string()
+    };
+    match_assignment(&decoded).map_or(false, |(_, _, sign, _)| sign == ":=")
 }
 
 pub fn run_eval_batch(req: &CborVal) -> CborVal {
@@ -802,6 +824,7 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
                     }
                     if let Some(value) = state.get(&original).cloned().and_then(mark_unloaded_value) {
                         state.set_unloaded_value(original.clone(), value);
+                        state.renamed.insert(original.clone());
                     } else {
                         state.set(
                             original.clone(),
@@ -816,7 +839,7 @@ pub fn run_eval_batch(req: &CborVal) -> CborVal {
                 match process_eq_op(op_idx, op, &mut state, cas_results) {
                     EqStep::Done(res) => {
                         let is_hard = res.get("hard").and_then(|v| v.as_bool()) == Some(true);
-                        if fatal.is_none() && is_hard && eq_source(op).contains(":=") {
+                        if fatal.is_none() && is_hard && is_stored_assignment(op) {
                             fatal = res.get("error").cloned();
                         }
                         results.push(res)
