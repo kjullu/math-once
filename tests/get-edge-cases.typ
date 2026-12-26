@@ -1,0 +1,20 @@
+// get with computed indices, nested vectors, matrices with units and stored picks.
+#import "../math-once.typ": calculate, calculation-builder, get, unload
+#set page(width: 320pt, height: auto, margin: 12pt)
+
+#let eq = calculation-builder(key: "get-edge-cases", digits: 2, block: true)
+#unload($D$, key: "get-edge-cases")
+#eq($arrow(u) := vec(1.5 m, -2 m, 0.25 m)$)
+#eq($i := 2$)
+#eq($get(arrow(u), i)$)
+#eq($get(arrow(u), i + 1)$, unit: $"cm"$)
+#eq($get(arrow(u), z)$)
+#eq($get(arrow(u), x) + get(arrow(u), y)$)
+#eq($M_1 := mat(1 "kg", 2 "kg"; 3 "kg", 4 "kg")$)
+#eq($get(M_1, 2, 2)$, unit: $"g"$)
+#eq($get(M_1, 1, i) dot get(arrow(u), 1)$)
+#eq($D := vec(-1, 0, 1)$)
+#eq($get(D, 1)^2 + get(D, 3)^2$)
+#eq($p := get(vec(10, 20, 30), i)$)
+#assert(calculate(`get(vec(1, 2, 3), 3) * 2`).exact == 6)
+#assert(calculate(`get(mat(1, 2; 3, 4), 1, 2)`).exact == 2)

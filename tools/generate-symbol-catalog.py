@@ -14,8 +14,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-CATALOG_START = "// BEGIN GENERATED TYPST SYMBOL CATALOG"
-CATALOG_END = "// END GENERATED TYPST SYMBOL CATALOG"
 MATH_SECTIONS = {
     "Arithmetic",
     "Relations",
@@ -120,30 +118,50 @@ def typst_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False).replace("\u00a0", r"\u{a0}")
 
 
-def generated_catalog(records: list[Symbol]) -> str:
+def rust_string(value: str) -> str:
+    # Escape control, backslash, quote, and NBSP explicitly so Rust source stays clear and unambiguous.
+    out = ['"']
+    for ch in value:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ch == "\u00a0" or ord(ch) < 0x20:
+            out.append(f"\\u{{{ord(ch):x}}}")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def generated_rust_catalog(records: list[Symbol]) -> str:
     canonical = [record for record in records if not record.deprecated]
-    rows = "\n".join(
-        f"  {typst_string(record.path)}: {typst_string(record.value)},"
-        for record in canonical
+    catalog_rows = "\n".join(
+        f"    ({rust_string(record.path)}, {rust_string(record.value)}),"
+        for record in sorted(canonical, key=lambda r: r.path)
     )
     values: dict[str, str] = {}
     for record in canonical:
         values.setdefault(record.value, record.path)
     value_rows = "\n".join(
-        f"  {typst_string(value)}: {typst_string(name)},"
-        for value, name in values.items()
+        f"    ({rust_string(value)}, {rust_string(name)}),"
+        for value, name in sorted(values.items(), key=lambda kv: kv[0])
     )
     return (
-        f"{CATALOG_START}\n"
         "// Generated from codex 0.2.0's sym.txt for Typst 0.14.2.\n"
-        f"// {len(canonical)} canonical named paths; regenerate with tools/generate-symbol-catalog.py.\n"
-        "let typst-symbol-catalog = (\n"
-        f"{rows}\n"
-        ")\n"
-        "let typst-symbol-values = (\n"
+        f"// {len(canonical)} canonical named paths; regenerate with tools/generate-symbol-catalog.py.\n\n"
+        "pub const SYMBOL_CATALOG: &[(&str, &str)] = &[\n"
+        f"{catalog_rows}\n"
+        "];\n\n"
+        "pub const SYMBOL_VALUES: &[(&str, &str)] = &[\n"
         f"{value_rows}\n"
-        ")\n"
-        f"{CATALOG_END}"
+        "];\n"
     )
 
 
@@ -197,13 +215,6 @@ def generated_test(records: list[Symbol]) -> str:
 '''
 
 
-def replace_generated(path: Path, generated: str) -> None:
-    source = path.read_text()
-    start = source.index(CATALOG_START)
-    end = source.index(CATALOG_END, start) + len(CATALOG_END)
-    path.write_text(source[:start] + generated + source[end:])
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("input", type=Path)
@@ -222,8 +233,8 @@ def main() -> None:
             f"canonical={canonical}, deprecated={deprecated}, math={math}"
         )
 
-    math_once = args.root / "math-once.typ"
-    replace_generated(math_once, generated_catalog(records))
+    symbols_data = args.root / "engine" / "src" / "symbols_data.rs"
+    symbols_data.write_text(generated_rust_catalog(records))
     (args.root / "tests" / "all-mathematical-symbols.typ").write_text(generated_test(records))
 
 
