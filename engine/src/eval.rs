@@ -137,6 +137,7 @@ pub struct FunctionDef {
     pub body_tokens: Vec<String>,
     pub vector: bool,
     pub matrix: bool,
+    pub unloaded: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -165,6 +166,7 @@ impl ScopeItem {
             ScopeItem::Vector(v) => v.unloaded,
             ScopeItem::Matrix(m) => m.unloaded,
             ScopeItem::Alternatives(a) => a.unloaded,
+            ScopeItem::Function(f) => f.unloaded,
             _ => false,
         }
     }
@@ -601,6 +603,7 @@ pub fn parse_function_definition(source: &str) -> Result<Option<FunctionDef>, St
         body_tokens,
         vector,
         matrix,
+        unloaded: false,
     }))
 }
 
@@ -2023,11 +2026,14 @@ pub enum SizeInput {
     None,
     Number(f64),
     Source { text: String, is_math: bool },
+    /// A value of the wrong type, reported when the equation is calculated.
+    Invalid(String),
 }
 
 pub fn normalize_size(size: &SizeInput) -> Result<Option<(f64, Option<String>)>, String> {
     match size {
         SizeInput::None => Ok(None),
+        SizeInput::Invalid(message) => Err(message.clone()),
         SizeInput::Number(v) => {
             if *v <= 0.0 {
                 return Err("size must be greater than zero".to_string());
@@ -4176,7 +4182,7 @@ pub fn alternatives_to_cbor(a: &AlternativesResult) -> CborVal {
 }
 
 pub fn function_to_cbor(f: &FunctionDef) -> CborVal {
-    CborVal::Map(vec![
+    let mut map = vec![
         ("function".to_string(), CborVal::Bool(true)),
         ("name".to_string(), CborVal::Text(f.name.clone())),
         (
@@ -4190,7 +4196,11 @@ pub fn function_to_cbor(f: &FunctionDef) -> CborVal {
         ),
         ("vector".to_string(), CborVal::Bool(f.vector)),
         ("matrix".to_string(), CborVal::Bool(f.matrix)),
-    ])
+    ];
+    if f.unloaded {
+        map.push(("unloaded".to_string(), CborVal::Bool(true)));
+    }
+    CborVal::Map(map)
 }
 
 pub fn scalar_from_cbor(val: &CborVal) -> Option<ScalarResult> {
@@ -4367,6 +4377,7 @@ pub fn scope_item_from_cbor(name: &str, item: &CborVal) -> ScopeItem {
                     body_tokens,
                     vector: item.get("vector").and_then(|v| v.as_bool()).unwrap_or(false),
                     matrix: item.get("matrix").and_then(|v| v.as_bool()).unwrap_or(false),
+                    unloaded: item.get("unloaded").and_then(|v| v.as_bool()).unwrap_or(false),
                 });
             }
             if item.get("symbolic").and_then(|v| v.as_bool()) == Some(true) {

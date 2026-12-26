@@ -20,6 +20,7 @@
     "tests/builder-errors.typ": "ca7d4bc745264c080cd32146f8e259387b851a00172c54b3076809b444102c6f",
     "tests/builder-option-combos.typ": "f1e76cd7fe16309a203b5550d24d28d583a19851f1f890916550e6b3678914f5",
     "tests/builder-options.typ": "d5523e688ce5a8d61f23f825b4c1637244e7f2094f5bf777749a9f9a79477460",
+    "tests/builder-replay-edge-cases.typ": "4d8516c94030401ee809a92ff02f148851c0ba2621699fc5a415943b6ed487fd",
     "tests/calculate.typ": "aa0cece6d220aacd7f2c8ed1955e5bb4c12432122a46c7eca7041f132e38cf3d",
     "tests/compound-si-denominator.typ": "080948a3ba1dd8962163628533d7a7a889a9371c6b1268e29443724959eba95e",
     "tests/compound-unit-conversions.typ": "50430ee76efaabcff942cd1087e11df76f33d53f8084bc91ff2d27100016a2cd",

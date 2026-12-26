@@ -201,6 +201,10 @@
 #let _math-items(value) = if value.func() == _source-sequence { value.children } else { (value,) }
 #let _tag(code, s) = _ast-esc + code + str(s.len()) + ":" + s
 
+// Math that cannot be read. The engine reports it once the text is needed.
+#let _math-error(message) = _tag("E", message)
+#let _math-error-pattern = regex(_ast-esc + "E([0-9]+):")
+
 #let _encode-math(value, part: none) = {
   let func = if part == none { value.func() } else { part }
   if func == _source-space { return "" }
@@ -237,7 +241,8 @@
         let base-func = base-el.func()
         if base-func == text or base-func == _source-symbol {
           if item.has("tr") or item.has("tl") or item.has("br") or item.has("bl") {
-            panic("math-once calculate: primes and corner attachments are not supported in variable names")
+            parts.push(_math-error("primes and corner attachments are not supported in variable names"))
+            continue
           }
           let bt = base-el.text.trim()
           let piece = if bt == "" { "" } else { _ast-esc + (if base-func == text { "B" } else { "C" }) + str(bt.len()) + ":" + bt }
@@ -262,7 +267,8 @@
         }
         if item.has("b") and base-func == math.op and base-el.text == _source-log {
           if item.has("t") or item.has("tr") or item.has("tl") or item.has("br") or item.has("bl") {
-            panic("math-once calculate: `log_b` supports only a base subscript")
+            parts.push(_math-error("`log_b` supports only a base subscript"))
+            continue
           }
           let base-items = _math-items(item.b)
           if base-items.len() >= 2 and base-items.last().func() == math.lr {
@@ -271,7 +277,8 @@
           } else {
             while index < n and items.at(index).func() == _source-space { index += 1 }
             if index >= n {
-              panic("math-once calculate: `log_b` must be followed by an argument")
+              parts.push(_math-error("`log_b` must be followed by an argument"))
+              continue
             }
             let argument = items.at(index)
             index += 1
@@ -311,7 +318,7 @@
   }
   if func == math.accent {
     if value.accent != "\u{20d7}" {
-      panic("math-once calculate: only the `arrow` accent is supported in variable names")
+      return _math-error("only the `arrow` accent is supported in variable names")
     }
     return _tag("A", _encode-math(value.base))
   }
@@ -333,7 +340,7 @@
   }
   if func == math.attach {
     if value.has("tr") or value.has("tl") or value.has("br") or value.has("bl") {
-      panic("math-once calculate: primes and corner attachments are not supported in variable names")
+      return _math-error("primes and corner attachments are not supported in variable names")
     }
     let base = _encode-math(value.base, part: value.base.func())
     if value.has("b") {
@@ -371,7 +378,7 @@
     return _encode-math(value.text)
   }
   if not value.has("text") {
-    panic("math-once calculate: unsupported Typst math element `" + repr(func) + "`")
+    return _math-error("unsupported Typst math element `" + repr(func) + "`")
   }
   let t = value.text.trim()
   if t == "" { "" } else { _tag("Q", t) }
@@ -381,9 +388,22 @@
 // returns the same string as `_encode-math`, far faster. It returns none for
 // anything it does not mirror (errors, rare elements); the Typst walker then
 // handles it, so messages stay the same.
-#let _encode-math-fast(body) = {
+#let _encode-option-math(body) = {
   let fast = cbor(_wasm.encode_math(cbor.encode(body)))
   if fast == none { _encode-math(body) } else { fast }
+}
+
+// Equations report unreadable math at once. An unreadable `unit:` or `size:`
+// only matters when the equation is calculated.
+#let _encode-math-fast(body) = {
+  let fast = cbor(_wasm.encode_math(cbor.encode(body)))
+  if fast != none { return fast }
+  let encoded = _encode-math(body)
+  let found = encoded.match(_math-error-pattern)
+  if found != none {
+    panic("math-once calculate: " + encoded.slice(found.end, found.end + int(found.captures.first())))
+  }
+  encoded
 }
 
 #let _encode-source(source) = if type(source) == str {
@@ -403,7 +423,7 @@
 } else if type(unit) == content and unit.func() == raw {
   (text: unit.text, is_math: false)
 } else if type(unit) == content and unit.func() == math.equation {
-  (text: _encode-math-fast(unit.body), is_math: true)
+  (text: _encode-option-math(unit.body), is_math: true)
 } else {
   none
 }
@@ -417,7 +437,7 @@
 } else if type(size) == content and size.func() == raw {
   (ok: true, value: (text: size.text, is_math: false))
 } else if type(size) == content and size.func() == math.equation {
-  (ok: true, value: (text: _encode-math-fast(size.body), is_math: true))
+  (ok: true, value: (text: _encode-option-math(size.body), is_math: true))
 } else {
   (ok: false, error: "size must be a positive number, a string, or a math expression, such as `size: $2 dot 10^3$`, not " + repr(size))
 }
@@ -744,18 +764,25 @@
     ))
     let resp = cbor(_wasm.eval_batch(payload))
     if "need_cas" in resp {
-      if cas-mod == none { cas-mod = _load-cas() }
       let req = resp.need_cas
+      let key-str = str(req.op_index)
       // A stored symbolic result is calculated once, from the initial state of the
       // builder that wrote it. Other builders with the same key read that result.
+      // The writer also decides whether the name is the CAS operation or its own
+      // function, so `step` is none when the equation is an ordinary calculation.
       let (writer-init, writer-syms) = ops.at(req.op_index).at(8, default: (none, (:)))
       let step = if req.stores_result and allow-init and (writer-init, writer-syms) != (default-init, init-syms) {
         let written = _eval-ops-batch(ops.slice(0, req.op_index + 1), (), writer-init, true, init-syms: writer-syms)
-        written.cas_steps.at(str(req.op_index), default: none)
+        written.cas_steps.at(key-str, default: none)
+      } else if not req.shadowed {
+        if cas-mod == none { cas-mod = _load-cas() }
+        _eval-cas-step(cas-mod, req, sym-objs)
       }
-      if step == none { step = _eval-cas-step(cas-mod, req, sym-objs) }
-      cas-steps.insert(str(req.op_index), step)
-      let key-str = str(req.op_index)
+      if step == none {
+        cas-results.insert(key-str, (skip: true))
+        continue
+      }
+      cas-steps.insert(key-str, step)
       if step.ok {
         let sid = next-sym-id
         next-sym-id += 1
@@ -828,11 +855,9 @@
 }
 
 #let _run-section-snapshot(key, allow-init, init, init-syms, initial-values) = {
-  // Reading a Typst state also runs the updates after this point. Only an invalid
-  // initial value can make a later one fail here but not where it was written.
-  if init != none and init.values().any(v => type(v) == dictionary and v.at("__invalid", default: false)) {
-    let _ = _run-section-render(key, allow-init, init, init-syms)
-  }
+  // Reading a Typst state also runs the updates after this point, and one of them
+  // can fail with these initial values. Equations share this cached call.
+  let _ = _run-section-render(key, allow-init, init, init-syms)
   let ops = _section-data-before-here(key)
   let batch = _eval-ops-batch(ops, (ops.len(),), init, allow-init, init-syms: init-syms)
   let raw-snap = batch.snapshots.at(str(ops.len()), default: (:))
@@ -1091,15 +1116,14 @@
       if err != none { panic(err) }
     }
     let encoded-size = if size == none { (ok: true, value: none) } else { _encode-size(size) }
-    let op = if not encoded-size.ok {
-      ("soft-error", encoded-size.error)
-    } else {
+    let op = {
       let enc-prec = if digits == default-digits and auto-digits == default-auto-digits {
         default-precision
       } else {
         _encode-precision(digits, auto-digits)
       }
       let enc-unit = if unit == none { none } else { _encode-unit(unit) }
+      let enc-size = if encoded-size.ok { encoded-size.value } else { (error: encoded-size.error) }
       let enc-approx = if approx == default-approx-raw { default-approx } else { _encode-approx(approx) }
       let flags = (base-flags
         + (if block { 1 } else { 0 })
@@ -1107,7 +1131,7 @@
         + (if show-substitution { 4 } else { 0 })
         + (if show-unit { 8 } else { 0 })
         + (if result-only { 16 } else { 0 }))
-      let fields = ("eq", encoded-src.text, encoded-src.is_math, enc-prec, enc-unit, encoded-size.value, flags, enc-approx)
+      let fields = ("eq", encoded-src.text, encoded-src.is_math, enc-prec, enc-unit, enc-size, flags, enc-approx)
       if encoded-init != none and _cas-name-pattern in encoded-src.text {
         fields.push((encoded-init, initial-syms))
       }
@@ -1116,9 +1140,6 @@
     let meta = (key: key, op: op)
     let equation-body = [#metadata(meta)<math-once-op>#idx-counter.step()#context {
       if query(here()).len() == 0 { return [] }
-      if op.first() == "soft-error" {
-        return builder-error(op.at(1))
-      }
       let idx = idx-counter.get().first() - 1
       let allow-init = epoch-counter.get().first() == 0
       let batch = if allow-init {

@@ -371,6 +371,7 @@ pub fn decode_math_ast(encoded: &str, preserve_text: bool) -> Result<String, Str
                     out.push_str("arrow_");
                     out.push_str(&base);
                 }
+                'E' => return Err(payload.to_string()),
                 _ => return Err(format!("unknown math AST tag {}", tag)),
             }
         } else {

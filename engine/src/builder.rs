@@ -480,6 +480,9 @@ pub fn parse_size_input_cbor(val: Option<&CborVal>) -> SizeInput {
     if let Some(n) = v.as_f64() {
         return SizeInput::Number(n);
     }
+    if let Some(message) = v.get("error").and_then(|x| x.as_str()) {
+        return SizeInput::Invalid(message.to_string());
+    }
     if let Some(text) = v.get("text").and_then(|x| x.as_str()) {
         let is_math = v.get("is_math").and_then(|x| x.as_bool()).unwrap_or(false);
         return SizeInput::Source {
@@ -490,7 +493,8 @@ pub fn parse_size_input_cbor(val: Option<&CborVal>) -> SizeInput {
     SizeInput::None
 }
 
-// A scalar, vector or matrix stored under a unit name keeps its value.
+// A scalar, vector or matrix stored under a unit name keeps its value, and so does
+// a function whose body is a vector or matrix.
 fn mark_unloaded_value(item: ScopeItem) -> Option<ScopeItem> {
     match item {
         ScopeItem::Scalar(mut s) => {
@@ -504,6 +508,10 @@ fn mark_unloaded_value(item: ScopeItem) -> Option<ScopeItem> {
         ScopeItem::Matrix(mut m) => {
             m.unloaded = true;
             Some(ScopeItem::Matrix(m))
+        }
+        ScopeItem::Function(mut f) if f.vector || f.matrix => {
+            f.unloaded = true;
+            Some(ScopeItem::Function(f))
         }
         _ => None,
     }
@@ -1130,10 +1138,23 @@ fn process_eq_op(
         }
     }
 
-    // Check if a stored user function shadows the CAS operation name.
+    // Check if a stored user function shadows the CAS operation name. For a stored
+    // result, the wrapper decides from the state of the builder that wrote it.
     if let Some(ref cc) = cas_call {
-        if let Some(ScopeItem::Function(_)) = state.get(&cc.operation) {
+        let shadowed = state.get(&cc.operation).map_or(false, |item| item.is_function());
+        let answer = cas_results.and_then(|m| m.get(&op_idx.to_string()));
+        let skip = answer.and_then(|a| a.get("skip")).is_some();
+        if skip || (shadowed && !stores_result) {
             cas_call = None;
+        } else if shadowed && answer.is_none() {
+            return EqStep::NeedCas(CborVal::Map(vec![(
+                "need_cas".to_string(),
+                CborVal::Map(vec![
+                    ("op_index".to_string(), CborVal::Int(op_idx as i64)),
+                    ("stores_result".to_string(), CborVal::Bool(true)),
+                    ("shadowed".to_string(), CborVal::Bool(true)),
+                ]),
+            )]));
         }
     }
 
@@ -1224,6 +1245,7 @@ fn process_eq_op(
                         },
                     ),
                     ("stores_result".to_string(), CborVal::Bool(stores_result)),
+                    ("shadowed".to_string(), CborVal::Bool(false)),
                     ("show_result".to_string(), CborVal::Bool(show_result)),
                     ("result_only".to_string(), CborVal::Bool(result_only)),
                     ("block".to_string(), CborVal::Bool(block)),
