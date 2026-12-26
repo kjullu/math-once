@@ -1313,7 +1313,9 @@ fn process_eq_op(
         );
         // Detect hard scope errors (`scope ... must be a number...` or `... is a unit name and cannot be used as a variable`)
         if let Err(ref msg) = outcome {
-            if msg.starts_with("scope `")
+            let (msg, hard) = split_hard_error(msg);
+            if hard
+                || msg.starts_with("scope `")
                 || msg.ends_with("is a unit name and cannot be used as a variable")
             {
                 return EqStep::Done(hard_err_result(format!("math-once calculate: {}", msg)));
@@ -1454,6 +1456,8 @@ fn process_eq_op(
                 EvalOutcome::Alternatives(mut a) => {
                     a.display_math = Some(body_math.clone());
                     a.display_block = block;
+                    a.variable = Some(var_name.clone());
+                    a.unloaded = is_unl;
                     ScopeItem::Alternatives(a)
                 }
             };

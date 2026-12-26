@@ -170,7 +170,7 @@ pub fn handle_calculate(input: &[u8]) -> Vec<u8> {
         ]),
         Err(msg) => CborVal::Map(vec![
             ("ok".to_string(), CborVal::Bool(false)),
-            ("error".to_string(), CborVal::Text(msg)),
+            ("error".to_string(), CborVal::Text(split_hard_error(&msg).0)),
         ]),
     };
     cbor::encode(&out)

@@ -101,6 +101,8 @@ pub struct AlternativesResult {
     pub source: String,
     pub display_math: Option<String>,
     pub display_block: bool,
+    pub variable: Option<String>,
+    pub unloaded: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -162,6 +164,7 @@ impl ScopeItem {
             ScopeItem::Scalar(s) => s.unloaded,
             ScopeItem::Vector(v) => v.unloaded,
             ScopeItem::Matrix(m) => m.unloaded,
+            ScopeItem::Alternatives(a) => a.unloaded,
             _ => false,
         }
     }
@@ -225,6 +228,20 @@ pub enum EvalOutcome {
     Alternatives(AlternativesResult),
     Vector(VectorResult),
     Matrix(MatrixResult),
+}
+
+/// Marks an error that stops the document even in a builder that shows ordinary
+/// calculation errors in red: unreadable `unit:` or `size:` input, or a stored
+/// unit that no longer exists.
+const HARD_ERROR_MARK: char = '\u{0}';
+
+fn hard_error(message: String) -> String {
+    format!("{HARD_ERROR_MARK}{message}")
+}
+
+/// The message without its mark, and whether it was marked.
+pub fn split_hard_error(message: &str) -> (String, bool) {
+    (message.replace(HARD_ERROR_MARK, ""), message.contains(HARD_ERROR_MARK))
 }
 
 pub const OVERFLOW_MESSAGE: &str = "the result is too large to calculate";
@@ -1793,7 +1810,7 @@ fn parse_expression_inner(
             } else if is_rounding_function(token) {
                 let preferred_unit = if let Some(ref pref) = first.preferred {
                     if first.opaque.is_empty() {
-                        let pt = tokenize(pref)?;
+                        let pt = tokenize(pref).map_err(hard_error)?;
                         let pu = parse_output_unit(&pt, opts.aliases, opts.strict_units)?;
                         Some(pu)
                     } else {
@@ -2022,11 +2039,11 @@ pub fn normalize_size(size: &SizeInput) -> Result<Option<(f64, Option<String>)>,
         }
         SizeInput::Source { text, is_math } => {
             let source = if *is_math {
-                decode_math_ast(text, false)?
+                decode_math_ast(text, false).map_err(hard_error)?
             } else {
                 text.trim().to_string()
             };
-            let tokens = tokenize(&source)?;
+            let tokens = tokenize(&source).map_err(hard_error)?;
             let empty_scope = Vec::new();
             let empty_unloaded = fast_set();
             let empty_aliases = fast_map();
@@ -2379,7 +2396,7 @@ pub fn calculate_core(req: &CalcRequest) -> Result<EvalOutcome, String> {
         })
     } else if let UnitInput::Source { text, is_math } = req.unit {
         let u_src = if *is_math {
-            decode_math_ast(text, true)?
+            decode_math_ast(text, true).map_err(hard_error)?
         } else {
             text.trim().to_string()
         };
@@ -2390,7 +2407,7 @@ pub fn calculate_core(req: &CalcRequest) -> Result<EvalOutcome, String> {
         {
             Some(vec![u_src])
         } else {
-            let toks = compact_unit_tokens(&tokenize(&u_src)?);
+            let toks = compact_unit_tokens(&tokenize(&u_src).map_err(hard_error)?);
             Some(if *is_math {
                 normalize_math_unit_tokens(&toks)
             } else {
@@ -2454,6 +2471,8 @@ pub fn calculate_core(req: &CalcRequest) -> Result<EvalOutcome, String> {
             source: source_str.to_string(),
             display_math: None,
             display_block: req.block,
+            variable: None,
+            unloaded: false,
         };
         if req.render {
             let expr_math = crate::render::render_tokens_to_math(
@@ -2631,7 +2650,9 @@ pub fn calculate_core(req: &CalcRequest) -> Result<EvalOutcome, String> {
                     0.0
                 };
             } else {
-                let pref = parse_output_unit(&tokenize(ou)?, req.aliases, req.strict_units)?;
+                let pref = tokenize(ou)
+                    .and_then(|toks| parse_output_unit(&toks, req.aliases, req.strict_units))
+                    .map_err(hard_error)?;
                 output_scale = match pref.affine {
                     None => pref.si_value,
                     Some((sc, _)) => sc,
@@ -4103,7 +4124,7 @@ pub fn matrix_to_cbor(m: &MatrixResult) -> CborVal {
 }
 
 pub fn alternatives_to_cbor(a: &AlternativesResult) -> CborVal {
-    CborVal::Map(vec![
+    let mut map = vec![
         ("alternatives".to_string(), CborVal::Bool(true)),
         (
             "branches".to_string(),
@@ -4144,7 +4165,14 @@ pub fn alternatives_to_cbor(a: &AlternativesResult) -> CborVal {
                 ]),
             },
         ),
-    ])
+    ];
+    if let Some(ref v) = a.variable {
+        map.push(("variable".to_string(), CborVal::Text(v.clone())));
+    }
+    if a.unloaded {
+        map.push(("unloaded".to_string(), CborVal::Bool(true)));
+    }
+    CborVal::Map(map)
 }
 
 pub fn function_to_cbor(f: &FunctionDef) -> CborVal {

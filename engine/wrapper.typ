@@ -722,17 +722,21 @@
   (ok: true, entry: entry, body: labelled, is_expr: entry.symbolic-kind == "expression")
 }
 
+#let _cas-name-pattern = regex("simplify|diff|integrate|solve|factor|limit|taylor")
+
 // Execute one reset-delimited epoch's op batch in ONE WASM call (or pause/resume only when CAS ops exist).
 #let _eval-ops-batch(ops, snapshots, default-init, allow-init, init-syms: (:)) = {
   let cas-results = (:)
   let cas-bodies = (:)
+  let cas-steps = (:)
   let sym-objs = if allow-init { init-syms } else { (:) }
   let next-sym-id = sym-objs.len() + 1
   let cas-mod = none
   let out = none
+  let engine-ops = ops.map(op => if type(op) == array { op.slice(0, calc.min(op.len(), 8)) } else { op })
   while true {
     let payload = cbor.encode((
-      ops: ops,
+      ops: engine-ops,
       snapshots: snapshots,
       default_init: default-init,
       allow_init: allow-init,
@@ -742,7 +746,15 @@
     if "need_cas" in resp {
       if cas-mod == none { cas-mod = _load-cas() }
       let req = resp.need_cas
-      let step = _eval-cas-step(cas-mod, req, sym-objs)
+      // A stored symbolic result is calculated once, from the initial state of the
+      // builder that wrote it. Other builders with the same key read that result.
+      let (writer-init, writer-syms) = ops.at(req.op_index).at(8, default: (none, (:)))
+      let step = if req.stores_result and allow-init and (writer-init, writer-syms) != (default-init, init-syms) {
+        let written = _eval-ops-batch(ops.slice(0, req.op_index + 1), (), writer-init, true, init-syms: writer-syms)
+        written.cas_steps.at(str(req.op_index), default: none)
+      }
+      if step == none { step = _eval-cas-step(cas-mod, req, sym-objs) }
+      cas-steps.insert(str(req.op_index), step)
       let key-str = str(req.op_index)
       if step.ok {
         let sid = next-sym-id
@@ -759,7 +771,7 @@
     }
   }
   if out.fatal != none { panic(out.fatal) }
-  (results: out.results, snapshots: out.snapshots, cas_bodies: cas-bodies, sym_objs: sym-objs)
+  (results: out.results, snapshots: out.snapshots, cas_bodies: cas-bodies, cas_steps: cas-steps, sym_objs: sym-objs)
 }
 
 #let _idx-counter(key) = counter("math-once-idx:" + key)
@@ -1095,7 +1107,11 @@
         + (if show-substitution { 4 } else { 0 })
         + (if show-unit { 8 } else { 0 })
         + (if result-only { 16 } else { 0 }))
-      ("eq", encoded-src.text, encoded-src.is_math, enc-prec, enc-unit, encoded-size.value, flags, enc-approx)
+      let fields = ("eq", encoded-src.text, encoded-src.is_math, enc-prec, enc-unit, encoded-size.value, flags, enc-approx)
+      if encoded-init != none and _cas-name-pattern in encoded-src.text {
+        fields.push((encoded-init, initial-syms))
+      }
+      fields
     }
     let meta = (key: key, op: op)
     let equation-body = [#metadata(meta)<math-once-op>#idx-counter.step()#context {

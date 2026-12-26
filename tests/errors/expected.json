@@ -82,6 +82,8 @@
   "calculate-size-content.typ": "math-once calculate: size must be a positive number, a string, or a math expression, such as `size: $2 dot 10^3$`, not [bad]",
   "evaluate-code-scope-type.typ": "math-once evaluate-code: `scope:` must be a dictionary of values, such as `scope: (v: 12)`, not false",
   "shared-builder-initial-state.typ": "scope `factor` must be a number or calculate result",
+  "empty-unit.typ": "expression must not be empty",
+  "moved-alias-stored-unit.typ": "unknown variable or unit `len`",
   "shared-key-later-assignment.typ": "scope `oops` must be a number or calculate result",
   "shared-key-math-assignment.typ": "scope `oops` must be a number or calculate result",
   "approx-type.typ": "math-once calculation-builder: approx must be true, false, or auto",
